@@ -243,12 +243,28 @@
 		store.updateTask(task.id, { start_date: v || null });
 	}
 
-	function setStart(v: string) {
+	function setStart(v: string, el: HTMLInputElement) {
 		if (!task) return;
 		const patch: Record<string, string | null> = { start_time: v || null };
 		if (v && !task.due_date) patch.due_date = todayISO();
 		if (v && !task.end_time) patch.end_time = fromMinutes(Math.min((toMinutes(v) ?? 0) + 60, 1439));
 		if (!v) patch.end_time = null;
+		// Se il nuovo inizio raggiunge/supera la fine, sposta la fine mantenendo la durata precedente
+		if (v && task.start_time && task.end_time) {
+			const oldStart = toMinutes(task.start_time) ?? 0;
+			const oldEnd = toMinutes(task.end_time) ?? 0;
+			const newStart = toMinutes(v) ?? 0;
+			if (newStart >= oldEnd) {
+				const delta = Math.max(oldEnd - oldStart, 1);
+				const newEnd = newStart + delta;
+				if (newEnd > 1439) {
+					showToast(tt("L'ora di fine deve seguire quella di inizio"));
+					el.value = task.start_time;
+					return;
+				}
+				patch.end_time = fromMinutes(newEnd);
+			}
+		}
 		store.updateTask(task.id, patch);
 	}
 	function setEnd(v: string) {
@@ -465,7 +481,7 @@
 
 				<span class="flex items-center gap-1.5 text-muted"><Clock size={14} />{tt('Orario')}</span>
 				<div class="flex items-center gap-1.5">
-					<input type="time" class="field" value={task.start_time ?? ''} onchange={(e) => setStart(e.currentTarget.value)} />
+					<input type="time" class="field" value={task.start_time ?? ''} onchange={(e) => setStart(e.currentTarget.value, e.currentTarget)} />
 					<span class="text-faint">→</span>
 					<input type="time" class="field" value={task.end_time ?? ''} disabled={!task.start_time} onchange={(e) => setEnd(e.currentTarget.value)} />
 				</div>

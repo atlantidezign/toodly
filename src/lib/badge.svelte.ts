@@ -9,7 +9,7 @@ import { todayISO } from './dates';
 
 /**
  * Cerchietto sull'icona nella barra delle applicazioni: numero dei task aperti scaduti o in scadenza oggi,
- * sommati su tutti i set di dati. Rosso se c'è almeno uno scaduto, viola se solo «oggi».
+ * sommati su tutti i set di dati. Sempre nel viola di toodly.
  * Windows: icona sovrapposta (overlay) disegnata qui con un canvas; macOS/Linux: contatore del badge.
  */
 const REFRESH_MS = 60_000;
@@ -41,11 +41,11 @@ async function countAll(): Promise<Count> {
 	return { late, today };
 }
 
-function draw(n: number, red: boolean): Uint8Array {
+function draw(n: number): Uint8Array {
 	const c = document.createElement('canvas');
 	c.width = c.height = SIZE;
 	const g = c.getContext('2d')!;
-	g.fillStyle = red ? '#e5484d' : '#7c4dcc';
+	g.fillStyle = '#6b3fa0';
 	g.beginPath();
 	g.arc(SIZE / 2, SIZE / 2, SIZE / 2 - 1, 0, Math.PI * 2);
 	g.fill();
@@ -61,12 +61,12 @@ function draw(n: number, red: boolean): Uint8Array {
 
 async function apply(c: Count | null) {
 	const n = c ? c.late + c.today : 0;
-	const key = n ? `${n}|${c!.late > 0}` : '';
+	const key = n ? String(n) : '';
 	if (key === lastKey) return;
 	lastKey = key;
 	const win = getCurrentWindow();
 	try {
-		if (isWindows) await win.setOverlayIcon(n ? await Image.new(draw(n, c!.late > 0), SIZE, SIZE) : undefined);
+		if (isWindows) await win.setOverlayIcon(n ? await Image.new(draw(n), SIZE, SIZE) : undefined);
 		else await win.setBadgeCount(n || undefined);
 	} catch (e) {
 		lastKey = '';

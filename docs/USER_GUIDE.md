@@ -434,7 +434,7 @@ Open **Settings** from the sidebar.
 - **Search**: press `Ctrl+K` (or the magnifier in the header), type, narrow by list or priority, use ↑ ↓ and Enter to open a task.
 - **Undo**: `Ctrl+Z` reverts the last operations, even deletions; right after deleting you can click *Undo* in the notice. `Ctrl+Y` redoes.
 - **Reminders**: open a task and choose *Reminder* (it needs a due date; without a start time the default time from Settings is used). Allow notifications if the system asks. Notifications arrive while toodly is running, also in the tray.
-- **Icon counter**: the toodly icon in the taskbar shows a small circle with the number of open tasks that are overdue or due today, summed over all your data sets (red if at least one is overdue, purple otherwise). It updates every minute and after each change; turn it off in Settings → Reminders. On Windows it is a taskbar overlay, on macOS and Linux the badge count.
+- **Icon counter**: the toodly icon in the taskbar shows a small circle with the number of open tasks that are overdue or due today, summed over all your data sets (in the toodly purple). It updates every minute and after each change; turn it off in Settings → Reminders. On Windows it is a taskbar overlay, on macOS and Linux the badge count.
 - **Statistics**: the chart icon at the bottom of the sidebar.
 - **Tour**: Settings → *Getting started* shows the welcome tour again.
 

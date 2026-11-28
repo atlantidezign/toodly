@@ -158,7 +158,7 @@
 					<div class="flex items-center gap-3">
 						<div class="flex-1">
 							<div class="font-medium">{tt("Contatore sull'icona")}</div>
-							<div class="text-[12px] text-muted">{tt("Un cerchietto sull'icona nella barra delle applicazioni con i task scaduti e quelli di oggi, di tutti i set di dati (rosso se c'è qualche scaduto).")}</div>
+							<div class="text-[12px] text-muted">{tt("Un cerchietto sull'icona nella barra delle applicazioni con i task scaduti e quelli di oggi, di tutti i set di dati.")}</div>
 						</div>
 						<Switch.Root
 							checked={uiprefs.showBadge}
