@@ -1,0 +1,149 @@
+//! Comandi Tauri della sincronizzazione e collegamento con i set di dati dell'app.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use rusqlite::Connection;
+use tauri::{AppHandle, Emitter, Manager, State};
+
+use super::service::{PairingInfo, Service, Status, StoreInfo, Stores, SyncSummary};
+use crate::windows;
+
+pub struct SyncState(pub Arc<Service>);
+
+/// I set di dati dell'app: registro in `datasets.json`, file SQLite nella cartella di configurazione.
+struct AppStores(AppHandle);
+
+impl Stores for AppStores {
+    fn list(&self) -> Vec<StoreInfo> {
+        windows::dataset_list(&self.0).into_iter().map(|(id, name)| StoreInfo { id, name }).collect()
+    }
+    fn open(&self, id: &str) -> Result<Connection, String> {
+        let path = windows::db_path(&self.0, id).ok_or("set di dati non valido")?;
+        let c = Connection::open(path).map_err(|e| e.to_string())?;
+        c.busy_timeout(Duration::from_secs(8)).map_err(|e| e.to_string())?;
+        c.execute_batch("PRAGMA foreign_keys = ON").map_err(|e| e.to_string())?;
+        Ok(c)
+    }
+    fn create(&self, id: &str, name: &str) -> Result<(), String> {
+        windows::register_dataset(&self.0, id, name)
+    }
+    fn changed(&self, id: &str) {
+        let _ = self.0.emit("sync-applied", id);
+    }
+    fn vault_path(&self) -> Option<std::path::PathBuf> {
+        crate::vault::commands::vault_path(&self.0).ok()
+    }
+    fn vault_changed(&self, meta_changed: bool) {
+        crate::vault::commands::after_sync(&self.0, meta_changed);
+    }
+}
+
+fn device_name() -> String {
+    let host = std::env::var("COMPUTERNAME").or_else(|_| std::env::var("HOSTNAME")).unwrap_or_default();
+    if !host.trim().is_empty() {
+        host
+    } else if cfg!(mobile) {
+        "Telefono".into()
+    } else {
+        "PC".into()
+    }
+}
+
+/// Da chiamare in `setup`: carica la configurazione e, sul PC, riavvia il server se era attivo.
+pub fn init(app: &AppHandle) {
+    let Ok(dir) = app.path().app_data_dir() else {
+        app.manage(None::<SyncState>);
+        return;
+    };
+    match Service::load(dir.join("sync.json"), Arc::new(AppStores(app.clone())), &device_name()) {
+        Ok(svc) => {
+            #[cfg(desktop)]
+            if svc.server_enabled() {
+                if let Err(e) = svc.start_server() {
+                    eprintln!("sync: server non avviato: {e}");
+                }
+            }
+            app.manage(Some(SyncState(svc)));
+        }
+        Err(e) => {
+            eprintln!("sync: configurazione non caricata: {e}");
+            app.manage(None::<SyncState>);
+        }
+    }
+}
+
+fn svc(state: &State<'_, Option<SyncState>>) -> Result<Arc<Service>, String> {
+    state.as_ref().map(|s| s.0.clone()).ok_or_else(|| "sincronizzazione non disponibile".to_string())
+}
+
+#[tauri::command]
+pub fn sync_status(state: State<'_, Option<SyncState>>) -> Result<Status, String> {
+    Ok(svc(&state)?.status())
+}
+
+#[tauri::command]
+pub fn sync_set_server(state: State<'_, Option<SyncState>>, enabled: bool) -> Result<(), String> {
+    if cfg!(mobile) {
+        return Err("Il telefono si collega al PC: il server si attiva solo sul PC.".into());
+    }
+    svc(&state)?.set_server_enabled(enabled)
+}
+
+#[tauri::command]
+pub fn sync_pairing_start(state: State<'_, Option<SyncState>>, host: Option<String>) -> Result<PairingInfo, String> {
+    if cfg!(mobile) {
+        return Err("L'abbinamento si avvia dal PC.".into());
+    }
+    let s = svc(&state)?;
+    let info = s.pairing_start(host)?;
+    Ok(info)
+}
+
+#[tauri::command]
+pub fn sync_pairing_cancel(state: State<'_, Option<SyncState>>) -> Result<(), String> {
+    svc(&state)?.pairing_cancel();
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn sync_pair(state: State<'_, Option<SyncState>>, payload: String) -> Result<String, String> {
+    let s = svc(&state)?;
+    tauri::async_runtime::spawn_blocking(move || s.pair(&payload)).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn sync_now(state: State<'_, Option<SyncState>>, remote: String) -> Result<SyncSummary, String> {
+    let s = svc(&state)?;
+    tauri::async_runtime::spawn_blocking(move || s.sync_now(&remote)).await.map_err(|e| e.to_string())?
+}
+
+/// Acceso/spento il vault nella sincronizzazione (va acceso su entrambi i dispositivi).
+#[tauri::command]
+pub fn sync_set_vault(state: State<'_, Option<SyncState>>, enabled: bool) -> Result<(), String> {
+    svc(&state)?.set_vault_sync(enabled)
+}
+
+#[tauri::command]
+pub fn sync_forget_peer(state: State<'_, Option<SyncState>>, id: String) -> Result<(), String> {
+    svc(&state)?.forget_peer(&id)
+}
+
+#[tauri::command]
+pub fn sync_forget_remote(state: State<'_, Option<SyncState>>, id: String) -> Result<(), String> {
+    svc(&state)?.forget_remote(&id)
+}
+
+#[tauri::command]
+pub fn sync_set_device_name(state: State<'_, Option<SyncState>>, name: String) -> Result<(), String> {
+    svc(&state)?.set_device_name(&name)
+}
+
+/// Il frontend la chiama dopo aver creato/aggiornato lo schema di un set: installa i trigger se la sincronizzazione è in uso.
+#[tauri::command]
+pub fn sync_prepare(state: State<'_, Option<SyncState>>, store: String) -> Result<(), String> {
+    match state.as_ref() {
+        Some(s) => s.0.prepare(&store),
+        None => Ok(()),
+    }
+}

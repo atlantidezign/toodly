@@ -261,8 +261,8 @@
 	<div class="flex min-h-0 w-full flex-1 flex-col px-4 pt-4">
 		<div class="flex items-center gap-2">
 			<div class="min-w-0 flex-1"><QuickInput onsubmit={add} placeholder={t('Aggiungi un task…   (!alta  @domani  #lista)')} /></div>
-			<button class="btn h-10 shrink-0" title={t('Nuovo task da un modello')} onclick={() => (ui.templatesOpen = true)}><LayoutTemplate size={16} />{t('Modello')}</button>
-			<button class="btn h-10 shrink-0" title={t('Nuovo gruppo')} onclick={() => (ui.groupEditor = 'new')}><FolderPlus size={16} />{t('Gruppo')}</button>
+			<button class="btn hidden h-10 shrink-0 sm:inline-flex" title={t('Nuovo task da un modello')} onclick={() => (ui.templatesOpen = true)}><LayoutTemplate size={16} />{t('Modello')}</button>
+			<button class="btn hidden h-10 shrink-0 sm:inline-flex" title={t('Nuovo gruppo')} onclick={() => (ui.groupEditor = 'new')}><FolderPlus size={16} />{t('Gruppo')}</button>
 		</div>
 		<div class="mt-3 min-h-0 flex-1 overflow-auto pb-24" data-scroll="y">
 			{#if (dateMode ? sections.length === 0 : items.length === 0) && doneRows.length === 0}

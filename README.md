@@ -3,13 +3,13 @@
 </p>
 
 <p align="center">
-  Toodly is a fast, local-first desktop to-do list and budget manager, written in Rust, cross-platform (Windows, macOS and Linux).<br>
+  Toodly is a fast, local-first to-do list and budget manager, written in Rust: desktop (Windows, macOS and Linux) with an Android companion that syncs over your local network.<br>
   Lists, Kanban, calendar with time-blocking, sub-tasks, dependencies, estimated costs and revenue, multiple windows and independent data sets.
 </p>
 
 <p align="center">
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue.svg"></a>
-  <img alt="Version" src="https://img.shields.io/badge/version-1.3.6-6b3fa0.svg">
+  <img alt="Version" src="https://img.shields.io/badge/version-1.4.0-6b3fa0.svg">
   <img alt="Tauri v2" src="https://img.shields.io/badge/Tauri-v2-24C8DB.svg?logo=tauri&logoColor=white">
   <img alt="Svelte 5" src="https://img.shields.io/badge/Svelte-5-FF3E00.svg?logo=svelte&logoColor=white">
   <img alt="Platforms" src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg">
@@ -44,6 +44,14 @@ Toodly is also a small budget manager. Turn on **Settings → Economy** and ever
 - **Margin** = net revenue − (labour cost + expenses).
 
 Each list has its own **currency**, so one data set can mix euros and dollars (they are never added together). Totals roll up through groups, sub-groups and sub-tasks, and the optional **Budget** view shows revenue, costs and margin by group and by month or week, with CSV export for Excel. Chips and totals can appear in every other view too, each one with its own on/off switch. It is all off until you enable it, and amounts never end up in Mermaid or Markdown exports. See the [user guide](docs/USER_GUIDE.md#7-economy-and-budget) for the details.
+
+## Password vault
+
+An optional, encrypted **password manager** lives next to your tasks (**Settings → Password vault**, off by default). One vault, protected by a master password that never leaves the device you type it on: passwords, usernames, addresses, notes and **two-factor (TOTP) codes** with a countdown, grouped in folders, with expiry dates, password history, a generator, favourites, and import/export from Bitwarden, Chrome, Firefox and KeePass CSV files. Entries are encrypted with Argon2id + XChaCha20-Poly1305 by the Rust backend; the clipboard is cleared automatically and the vault locks itself when idle. See the [user guide](docs/USER_GUIDE.md#17-password-vault) The vault can also be synced to your phone (opt-in, encrypted data only) — see below — and the [design and threat model](docs/DEVELOPER.md#9-password-vault) are documented.
+
+## Phone and sync (experimental)
+
+The same app builds for **Android** with a touch layout (List, Kanban, Calendar), and **Settings → Sync** keeps the PC and the phone identical over your local network — no cloud, TLS with a certificate pinned at pairing; pair by scanning a QR code. The **password vault** can come along too (turn on *Sync the password vault too* on both devices): only encrypted data travels, you type the master password on the phone, and the phone vault has search, copy with auto-clear, two-factor codes, add/edit, QR scan for TOTP, and blocks screenshots. The Android build is new and still being tried on real devices (iOS has never been built): see [BUILDING.md](docs/BUILDING.md#android-experimental) and the [user guide](docs/USER_GUIDE.md#18-phone-and-sync-experimental).
 
 ## Screenshots
 
@@ -90,7 +98,7 @@ Each list has its own **currency**, so one data set can mix euros and dollars (t
 </tr>
 </table>
 
-> **Status:** early release (1.3.6). toodly is young and has been tested mainly on Windows; bug reports and feedback are very welcome.
+> **Status:** early release (1.4.0). toodly is young and has been tested mainly on Windows; bug reports and feedback are very welcome.
 
 ## Download
 
@@ -110,6 +118,8 @@ You can also build them yourself, see [Building](#building).
 - **System tray**, global **Quick Add** shortcut (`Ctrl+Shift+Space`, `Cmd+Shift+Space` on macOS), optional autostart.
 - **Backup**: export and import everything as a single versioned `.zip`.
 - **Localized UI**: Italian (default) and English, switchable in Settings.
+- **Password vault**: an encrypted password manager with two-factor codes, folders, generator and CSV import (optional, off by default).
+- **Android companion + sync**: List, Kanban and Calendar on the phone, kept in step with the PC over your local network (and the vault, if you ask for it).
 - **Local-first**: all data lives in SQLite files on your machine. No account, no cloud.
 
 The complete feature reference is in [docs/FEATURES.md](docs/FEATURES.md).
@@ -123,8 +133,9 @@ The complete feature reference is in [docs/FEATURES.md](docs/FEATURES.md).
 | [Features](docs/FEATURES.md) | Users and developers | Detailed reference of every feature and its rules |
 | [Changelog](CHANGELOG.md) | Everyone | What changed in each version (also used as GitHub release notes) |
 | [Developer guide](docs/DEVELOPER.md) | Developers | Architecture, data model, frontend/backend contract, persistence files, conventions |
-| [Building](docs/BUILDING.md) | Developers | Build, installers per OS, CI, releasing |
+| [Building](docs/BUILDING.md) | Developers | Build, installers per OS, Android APK, CI, releasing |
 | [Roadmap](docs/ROADMAP.md) | Developers | What is still to do, known limitations, ideas for later |
+| [Open work](docs/plans/TODO.md) | Developers | The prioritised list of what is left to build and to try on devices |
 | [Manual tests](docs/MANUAL_TESTS.md) | Developers | Checklist of things to try by hand before a release |
 
 ## Tech stack

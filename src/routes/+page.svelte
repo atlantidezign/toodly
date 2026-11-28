@@ -14,6 +14,8 @@
 	import GroveView from '../lib/components/GroveView.svelte';
 	import SlotView from '../lib/components/SlotView.svelte';
 	import BudgetView from '../lib/components/BudgetView.svelte';
+	import VaultView from '../lib/components/VaultView.svelte';
+	import { uiprefs } from '../lib/uiprefs.svelte';
 	import { tick, untrack } from 'svelte';
 	import { nav, reveal } from '../lib/nav.svelte';
 	import { store } from '../lib/store.svelte';
@@ -42,7 +44,9 @@
 	});
 </script>
 
-{#if nav.mode === 'kanban'}
+{#if nav.scope === 'vault' && uiprefs.showVault}
+	<VaultView />
+{:else if nav.mode === 'kanban'}
 	<KanbanView />
 {:else if nav.mode === 'calendar'}
 	<CalendarView />

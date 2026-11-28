@@ -4,15 +4,19 @@
 	import { disable, enable, isEnabled } from '@tauri-apps/plugin-autostart';
 	import { Sun, Moon, Monitor, Power, Database, Info, Eraser } from '@lucide/svelte';
 	import Modal from './Modal.svelte';
-	import { ui, showToast, askConfirm } from '../nav.svelte';
+	import { ui, nav, go, showToast, askConfirm } from '../nav.svelte';
 	import { resetAllData } from '../backup';
 	import { theme, setTheme, setThemeStyle, isDarkOnly, THEME_STYLES, type Theme, type ThemeStyle } from '../theme.svelte';
 	import { quitApp } from '../windowing';
 	import { t as tt, i18n, setLang, type Lang } from '../i18n.svelte';
 	import Select from './Select.svelte';
+	import SyncSettings from './SyncSettings.svelte';
+	import { isMobile } from '../platform';
 	import { ECONOMY_VIEWS } from '../economy.svelte';
-	import { uiprefs, setShowBadge, setPromptDone, setDensity, setTextScale, setShowNumbers, setShowEconomy, setEconomyIn, setRemindersEnabled, setAllDayTime } from '../uiprefs.svelte';
+	import { uiprefs, setShowBadge, setPromptDone, setDensity, setTextScale, setShowNumbers, setShowEconomy, setShowVault, setVaultIdle, setVaultClip, setEconomyIn, setRemindersEnabled, setAllDayTime } from '../uiprefs.svelte';
 	import { testNotification } from '../reminders.svelte';
+	import { vaultApi } from '../vault';
+	import { refreshStatus } from '../vault.svelte';
 	const ECONOMY_LABELS: Record<string, string> = { list: 'Lista', kanban: 'Kanban', calendar: 'Calendario', gantt: 'Gantt', graph: 'Graph', orbit: 'Orbit', metro: 'Metro', cork: 'Cork', road: 'Road', matrix: 'Matrix', mosaic: 'Mosaic', ridge: 'Ridge', grove: 'Grove', slot: 'Slot', stats: 'Statistiche', sidebar: 'Barra laterale' };
 
 	const densityOptions = $derived([
@@ -20,6 +24,28 @@
 		{ value: 'normal', label: tt('Normale') },
 		{ value: 'comfy', label: tt('Comoda') }
 	]);
+	const idleOptions = $derived([
+		{ value: '60', label: tt('1 minuto') },
+		{ value: '300', label: tt('5 minuti') },
+		{ value: '900', label: tt('15 minuti') },
+		{ value: '3600', label: tt('1 ora') },
+		{ value: '0', label: tt('Mai') }
+	]);
+	const clipOptions = $derived([
+		{ value: '15', label: tt('15 secondi') },
+		{ value: '30', label: tt('30 secondi') },
+		{ value: '60', label: tt('1 minuto') },
+		{ value: '0', label: tt('Mai') }
+	]);
+	async function toggleVault(v: boolean) {
+		setShowVault(v);
+		if (!v) {
+			// disabilitarlo lo blocca; i dati restano al loro posto, cifrati
+			await vaultApi.lock().catch(() => {});
+			await refreshStatus();
+			if (nav.scope === 'vault') go({ scope: 'today' });
+		}
+	}
 	const scaleOptions = [90, 100, 110, 125].map((v) => ({ value: String(v), label: v + '%' }));
 
 	let open = $state(false);
@@ -155,6 +181,7 @@
 						<input type="time" class="field w-28" value={uiprefs.allDayTime} onchange={(e) => setAllDayTime(e.currentTarget.value)} />
 						<button class="btn" onclick={testNotification}>{tt('Prova')}</button>
 					</div>
+					{#if !isMobile}
 					<div class="flex items-center gap-3">
 						<div class="flex-1">
 							<div class="font-medium">{tt("Contatore sull'icona")}</div>
@@ -168,6 +195,37 @@
 							<Switch.Thumb class="block size-5 translate-x-0.5 rounded-full bg-white shadow transition-transform data-[state=checked]:translate-x-[18px]" />
 						</Switch.Root>
 					</div>
+					{/if}
+				</section>
+
+				<section class="space-y-3">
+					<h4 class="mb-2.5 border-b border-border pb-1 text-[11.5px] font-semibold tracking-wider text-accent uppercase">{tt('Vault password')}</h4>
+					<div class="flex items-center gap-3">
+						<div class="flex-1">
+							<div class="font-medium">{tt('Gestore di password')}</div>
+							<div class="text-[12px] text-muted">{tt('Un vault cifrato con una password master che non lascia mai questo computer. Compare nella barra laterale.')}</div>
+						</div>
+						<Switch.Root
+							checked={uiprefs.showVault}
+							onCheckedChange={toggleVault}
+							class="relative h-6 w-10 shrink-0 rounded-full bg-hover transition-colors data-[state=checked]:bg-accent disabled:opacity-40"
+						>
+							<Switch.Thumb class="block size-5 translate-x-0.5 rounded-full bg-white shadow transition-transform data-[state=checked]:translate-x-[18px]" />
+						</Switch.Root>
+					</div>
+					{#if uiprefs.showVault}
+						<div class="flex items-center gap-3">
+							<div class="flex-1 font-medium">{tt('Blocca dopo inattività')}</div>
+							<div class="w-40"><Select value={String(uiprefs.vaultIdle)} options={idleOptions} onchange={(v) => setVaultIdle(Number(v))} /></div>
+						</div>
+						<div class="flex items-center gap-3">
+							<div class="flex-1">
+								<div class="font-medium">{tt('Svuota gli appunti dopo')}</div>
+								<div class="text-[12px] text-muted">{tt('Dopo aver copiato una password o un codice.')}</div>
+							</div>
+							<div class="w-40"><Select value={String(uiprefs.vaultClip)} options={clipOptions} onchange={(v) => setVaultClip(Number(v))} /></div>
+						</div>
+					{/if}
 				</section>
 
 				<section class="space-y-3">
@@ -204,6 +262,7 @@
 
 			<!-- colonna destra: sistema, scorciatoie, dati -->
 			<div class="space-y-6">
+{#if !isMobile}
 				<section class="space-y-3">
 					<h4 class="mb-2.5 border-b border-border pb-1 text-[11.5px] font-semibold tracking-wider text-accent uppercase">{tt('Sistema')}</h4>
 					<div class="flex items-center gap-3">
@@ -228,7 +287,9 @@
 						<button class="btn" onclick={() => { ui.settingsOpen = false; ui.tourOpen = true; }}>{tt('Mostra')}</button>
 					</div>
 				</section>
+{/if}
 
+{#if !isMobile}
 				<section class="space-y-3">
 					<h4 class="mb-2.5 border-b border-border pb-1 text-[11.5px] font-semibold tracking-wider text-accent uppercase">{tt('Scorciatoie')}</h4>
 					<dl class="space-y-1.5">
@@ -244,6 +305,7 @@
 						<button class="btn" onclick={() => { ui.settingsOpen = false; ui.shortcutsOpen = true; }}>{tt('Mostra')}</button>
 					</div>
 				</section>
+{/if}
 
 				<section class="space-y-3">
 					<h4 class="mb-2.5 border-b border-border pb-1 text-[11.5px] font-semibold tracking-wider text-accent uppercase">{tt('Prompt')}</h4>
@@ -280,12 +342,16 @@
 					</div>
 				</section>
 
+				<SyncSettings active={open} />
+
+{#if !isMobile}
 				<section class="flex flex-col items-start gap-2">
 					<h4 class="mb-0.5 w-full border-b border-border pb-1 text-[11.5px] font-semibold tracking-wider text-accent uppercase">{tt('Applicazione')}</h4>
 					<button class="btn" onclick={() => { open = false; ui.aboutOpen = true; }}><Info size={14} />{tt('Informazioni')}</button>
 					<button class="btn text-p3" onclick={() => quitApp()}><Power size={14} />{tt('Esci da toodly')}</button>
 					<p class="text-[12px] text-muted">{tt("Alla chiusura dell'ultima finestra toodly chiede se uscire o restare nel tray.")}</p>
 				</section>
+{/if}
 			</div>
 		</div>
 	</div>

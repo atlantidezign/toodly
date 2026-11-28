@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { isMobile } from '../platform';
 	import { Lock } from '@lucide/svelte';
 	import { onMount } from 'svelte';
 	import { store } from '../store.svelte';
@@ -15,7 +16,8 @@
 	const HOUR_H = 52;
 	const SNAP = 15;
 	const HOURS = Array.from({ length: 24 }, (_, i) => i);
-	const days = $derived(Array.from({ length: 7 }, (_, i) => addDays(startOfWeek(anchor), i)));
+	// sul telefono: 3 giorni a partire da quello scelto, così le colonne restano leggibili
+	const days = $derived(Array.from({ length: isMobile ? 3 : 7 }, (_, i) => addDays(isMobile ? anchor : startOfWeek(anchor), i)));
 	const today = $derived(todayISO());
 
 	interface Ev { t: Task; s: number; e: number; col: number; n: number }

@@ -131,6 +131,26 @@ attachments/<setId>/<attachmentId>/…  attached files
 
 "Import from zip…" asks: **Append** (imported sets are added to the existing ones) or **Overwrite** (deletes all current sets, with confirmation, and restores window layout and preferences too). If an imported name matches an existing one (or another imported one), " (2)", " (3)"… is appended to keep names unique. Internal ids are regenerated where needed and attachments are restored into the app folder.
 
+## Password vault
+
+Settings → *Password vault* turns on an encrypted password manager (off by default, like Economy). A *Vault password* entry appears in the sidebar and replaces the task views while selected (`scope=vault` in the URL; the view switcher is hidden).
+
+- **One vault**, separate from the data sets, in its own file (`vault.db`) that only the Rust backend opens. The master password never leaves the device and is never stored; a random vault key is wrapped by a key derived with Argon2id (64 MiB, 3 passes), each entry is an XChaCha20-Poly1305 blob bound to its row (see [DEVELOPER.md §9](DEVELOPER.md)).
+- **Creation**: master password (at least 12 characters in a release build, with a strength bar), optional recovery key shown once. **Unlock** with the password or the recovery key. Locks after inactivity (Settings: 1 / 5 / 15 / 60 minutes or never) and when the last window closes to the tray; any window gets the `vault-locked` event.
+- **Entries**: title, username, password, address (opens in the browser, http/https only), notes (plain text, never rendered as HTML or Markdown), TOTP (secret or `otpauth://` link; 6–8 digits, 30/60 s, SHA-1/256/512), icon + colour from a built-in set (no favicons downloaded), favourite, expiry date, created / modified, and up to 10 previous passwords. **Groups** and sub-groups; deleting a group moves its contents up.
+- **List**: favourites on top, the folder tree (collapsible, with counts), search by title, username and address; a right-hand drawer shows the entry with masked password (eye to reveal), copy buttons and the live TOTP code with a countdown ring.
+- **Clipboard**: copying is done by the backend; the clipboard is emptied after 15 s / 30 s / 1 min (or never) only if it still holds that value.
+- **Generator**: length 8–64, lower/upper case, digits, symbols, optional exclusion of ambiguous characters; drawn from the operating-system random source.
+- **On the phone** (opt-in): with *Sync the password vault too* on at both ends, the encrypted vault is synced (ciphertext only; the master password is typed on each device). The phone has a compact vault — search, folders, full-screen detail, copy with auto-clear, TOTP, add/edit, camera scan of TOTP QR codes — blocks screenshots, locks after 30 s in the background and is excluded from Google backup.
+- **Import / export / backup** (key icon area, *Import / export* button): CSV import (columns recognised by their header; Bitwarden, Chrome/Edge, Firefox, KeePass/KeePassXC; `Root/` group prefixes removed; identical entries skipped; invalid TOTP secrets ignored and counted), **plaintext** CSV export in the Bitwarden layout after re-entering the master password, and an encrypted vault backup / restore (a restore replaces the vault and locks it; it needs the backup's own password). The zip backup of the data sets does not include the vault, and *Delete all data* does not delete it.
+- **Short master passwords** (under 12 characters) are allowed only after an explicit "weak password, use anyway?" confirmation.
+
+Not in this version: sync with a phone, autofill / browser extension, biometric or "remember on this PC" unlock, passphrase generator, password-health report, attachments in entries, a password-strength dictionary check.
+
+## Phone and sync
+
+On Android (and, built on a Mac, iOS) toodly shows a touch layout (List, Kanban, Calendar; Today from the menu). **Settings → Sync** pairs a phone with the PC (QR scanned with the camera) on the same network and keeps all data sets identical in both directions (last edit wins; deletions and new data sets travel too). Attachments, per-device preferences and the vault are not synced. Experimental: see [BUILDING.md](BUILDING.md).
+
 ## About
 
 Settings → About shows the version (read from `package.json`, aligned with `tauri.conf.json` and `Cargo.toml`: update all three for a new release) and the author.

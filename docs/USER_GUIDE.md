@@ -22,6 +22,8 @@ toodly is a desktop to-do app that keeps everything on your computer. This guide
 14. [Keyboard shortcuts](#14-keyboard-shortcuts)
 15. [Where your data is stored](#15-where-your-data-is-stored)
 16. [Troubleshooting](#16-troubleshooting)
+17. [Password vault](#17-password-vault)
+18. [Phone and sync (experimental)](#18-phone-and-sync-experimental)
 
 ## 1. First start
 
@@ -467,3 +469,62 @@ To move your data to another computer, use **Export everything…** and **Import
 - **A data set is "open in another window"**: close that window or open the set from there; a set can only be open once.
 - **Windows shows a warning when installing**: the installers are not code-signed yet. Choose *More info → Run anyway* (SmartScreen) or, on macOS, open the app from *System Settings → Privacy & Security*.
 - **Found a bug?** Please open an issue at <https://github.com/atlantidezign/toodly/issues> with your system, the toodly version (*Settings → About*) and the steps to reproduce.
+
+## 17. Password vault
+
+toodly can keep your passwords too, encrypted on your computer. Nothing is sent anywhere.
+
+### Turn it on and create the vault
+1. **Settings → Password vault**: switch on *Password manager*. A *Vault password* entry appears in the sidebar.
+2. Open it and choose a **master password** (at least 12 characters recommended; a long phrase is best — a shorter one is accepted only after you confirm the *Weak password* warning). Keep *Generate a recovery key* ticked and store the key you are shown somewhere safe, away from the computer: it is displayed **once** and is the only way in if you forget the password. Nobody, including the author, can recover a forgotten master password.
+3. The master password is never saved and never leaves this computer.
+
+### Using it
+- **New entry** (or *+* on a group's row): title, username, password (*Generate* opens the generator), address, TOTP secret, expiry date, group, icon and notes.
+- Click an entry to open its panel on the right: the eye shows the password, the copy buttons put a value in the clipboard (it is cleared after the time set in Settings), the arrow opens the address in your browser.
+- **Two-factor codes**: paste the secret (or the `otpauth://` link) the website shows when you enable two-factor authentication; the 6-digit code and its countdown appear in the panel.
+- **Expiry**: entries expired or expiring within two weeks get a red or amber badge.
+- **Groups**: *New group*; hover a group to add an entry or sub-group inside it, rename or delete it (its contents move up, they are not deleted). Search looks at title, username and address.
+- **Lock** with the button at the top right; it also locks by itself after the idle time and when the app is left running only in the tray.
+
+### Security (key icon)
+Change the master password (the current one is required) or generate a new recovery key.
+
+### Import, export and backup (arrows icon)
+- **Import CSV** from Bitwarden, Chrome/Edge, Firefox, KeePass or KeePassXC. Entries already in the vault are skipped. The CSV holds your passwords in clear text: delete it afterwards, also from the recycle bin.
+- **Export CSV** is meant for moving to another manager and writes passwords in clear text; it asks for the master password again.
+- **Save a copy / Restore** handle an encrypted file you can keep anywhere. Restoring replaces the vault and then needs the master password that copy had. The normal backup (*Export all…*) does not contain the vault, and *Delete all data* does not erase it: back it up on its own.
+
+### Where it is stored
+`vault.db` in the same folder as your data sets (see section 15). Turning the setting off hides the vault and locks it; nothing is deleted.
+
+### Tips
+- Use a different, long password for the vault and do not reuse it elsewhere.
+- Lock the vault before leaving the computer if you do not want to wait for the timeout.
+- If the clipboard is shared with a clipboard-history tool, that tool may keep a copy of what you copied.
+
+## 18. Phone and sync (experimental)
+
+toodly can run on an Android phone and stay in step with the PC over your home Wi-Fi — no cloud involved.
+
+### Pair the phone
+1. On the PC: **Settings → Sync**, turn on *Allow syncing* (the first time, Windows asks to allow toodly on private networks — say yes). Press **Pair a device…**: a QR image and a code appear (valid 5 minutes, usable once).
+2. On the phone: **Settings → Sync** → **Scan the PC's QR** (allow the camera). If scanning is not possible, copy the code text from the PC and paste it in the field, then press **Pair**.
+3. The phone syncs by itself when you open the app and when you come back to it; the round arrows in the top bar sync at once. On the PC, changes arrive without restarting.
+
+If the PC address shown does not work (several network cards, VPN), type the right address in *PC address* before pairing.
+
+### What is synced
+All data sets (tasks, lists, groups, notes, filters, dependencies). If the same item is edited on both sides, the **last edit wins**; a deletion beats an older edit, and a newer edit beats an older deletion. A data set created on one side appears on the other; deleting a set is not copied. Not synced: attachments and the settings of each device (language, theme, view…). The password vault is synced only if you ask for it (next section).
+
+### The password vault on the phone
+Turn on **Settings → Sync → Sync the password vault too** on **both** devices. After the next sync the phone shows *Vault password* in its menu. Only encrypted data travels; the **master password is never sent** — you type it on the phone the first time (and each time the vault locks). Entries added or edited on either side reach the other; changing the master password on one device makes the other ask for the new one. The phone can search, copy passwords and codes, show the two-factor code, add and edit entries (with the camera to scan a TOTP QR code); import/export and the encrypted backup stay on the PC. The vault screen blocks screenshots and the recent-apps preview, and the vault locks when you leave the app for more than 30 seconds. A lost phone holds an encrypted copy protected only by your master password: use a long one.
+If you edited the *same* entry on both devices between two syncs, the later edit wins; the replaced version is not lost: it stays for 30 days under **Vault security → Versions replaced by sync**, where you can restore it as a new entry or delete it.
+If the two devices already have *different* vaults they cannot be merged: Settings → Sync asks which one to keep.
+
+### Good to know
+- Both devices need the same network and the PC must be on, with toodly running (the tray counts). If the PC is off the phone just keeps working and syncs next time.
+- Keep the clocks automatic on both devices.
+- *Remove* a device in the PC's Sync settings to stop it from syncing; the phone can *Disconnect* from its side.
+- On the phone the layout is simplified: List, Kanban and Calendar, a full-screen task panel, no tray/shortcuts/several windows.
+

@@ -1,15 +1,25 @@
 mod attachments;
 mod backup;
+mod sync;
+mod vault;
 mod windows;
 
-use tauri::menu::{Menu, MenuItem};
-use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+#[cfg(desktop)]
 use std::sync::Mutex;
-use tauri::{Emitter, Manager, RunEvent, WindowEvent, Wry};
+#[cfg(desktop)]
+use tauri::menu::{Menu, MenuItem};
+#[cfg(desktop)]
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+#[cfg(desktop)]
+use tauri::{Emitter, RunEvent, WindowEvent, Wry};
+use tauri::Manager;
+#[cfg(desktop)]
 use tauri_plugin_autostart::MacosLauncher;
+#[cfg(desktop)]
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 /// Voci del menu del tray, per lingua.
+#[cfg(desktop)]
 fn tray_labels(lang: &str) -> (&'static str, &'static str, &'static str) {
     if lang == "en" {
         ("Open New Window", "New Quick Task", "Quit")
@@ -18,6 +28,7 @@ fn tray_labels(lang: &str) -> (&'static str, &'static str, &'static str) {
     }
 }
 
+#[cfg(desktop)]
 struct TrayItems(Mutex<Option<(MenuItem<Wry>, MenuItem<Wry>, MenuItem<Wry>)>>);
 
 fn lang_file(app: &tauri::AppHandle) -> Option<std::path::PathBuf> {
@@ -26,6 +37,7 @@ fn lang_file(app: &tauri::AppHandle) -> Option<std::path::PathBuf> {
     Some(dir.join("lang.txt"))
 }
 
+#[cfg_attr(mobile, allow(dead_code))]
 fn saved_lang(app: &tauri::AppHandle) -> String {
     lang_file(app)
         .and_then(|p| std::fs::read_to_string(p).ok())
@@ -41,48 +53,138 @@ fn set_language(app: tauri::AppHandle, lang: String) {
     if let Some(p) = lang_file(&app) {
         let _ = std::fs::write(p, lang);
     }
-    let (a, b, c) = tray_labels(lang);
-    if let Some(items) = app.state::<TrayItems>().0.lock().unwrap().as_ref() {
-        let _ = items.0.set_text(a);
-        let _ = items.1.set_text(b);
-        let _ = items.2.set_text(c);
+    #[cfg(desktop)]
+    {
+        let (a, b, c) = tray_labels(lang);
+        if let Some(items) = app.state::<TrayItems>().0.lock().unwrap().as_ref() {
+            let _ = items.0.set_text(a);
+            let _ = items.1.set_text(b);
+            let _ = items.2.set_text(c);
+        }
     }
 }
 
+#[cfg(desktop)]
+fn on_window_event_desktop(window: &tauri::Window, event: &WindowEvent) {
+            let app = window.app_handle();
+            let label = window.label().to_string();
+            match event {
+                WindowEvent::Moved(_) | WindowEvent::Resized(_) => {
+                    windows::capture_geometry(app, &label);
+                }
+                WindowEvent::Focused(true) => windows::set_last_active(app, &label),
+                WindowEvent::Focused(false) => {
+                    if label == windows::QUICK_LABEL {
+                        let _ = window.hide();
+                    }
+                }
+                WindowEvent::CloseRequested { api, .. } => {
+                    if label == windows::QUICK_LABEL {
+                        api.prevent_close();
+                        let _ = window.hide();
+                    } else if windows::is_last_app_window(app, &label) {
+                        // ultima finestra: chiede se uscire o restare nella tray
+                        api.prevent_close();
+                        let _ = window.emit("close-confirm", ());
+                    }
+                }
+                WindowEvent::Destroyed => windows::forget_window(app, &label),
+                _ => {}
+            }
+}
+
+#[cfg(desktop)]
+fn setup_desktop(handle: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error>> {
+            // --- System tray ---------------------------------------------------
+            let (l_new, l_quick, l_quit) = tray_labels(&saved_lang(handle));
+            let m_new = MenuItem::with_id(handle, "new_window", l_new, true, None::<&str>)?;
+            let m_quick = MenuItem::with_id(handle, "quick_task", l_quick, true, None::<&str>)?;
+            let m_quit = MenuItem::with_id(handle, "quit", l_quit, true, None::<&str>)?;
+            let menu = Menu::with_items(handle, &[&m_new, &m_quick, &m_quit])?;
+            *handle.state::<TrayItems>().0.lock().unwrap() = Some((m_new.clone(), m_quick.clone(), m_quit.clone()));
+
+            let mut tray = TrayIconBuilder::with_id("toodly-tray")
+                .tooltip("toodly")
+                .menu(&menu)
+                .show_menu_on_left_click(false)
+                .on_menu_event(|app, event| match event.id.as_ref() {
+                    "new_window" => windows::spawn_new_window(app, None),
+                    "quick_task" => windows::show_quick(app),
+                    "quit" => windows::quit(app),
+                    _ => {}
+                })
+                .on_tray_icon_event(|tray, event| {
+                    if let TrayIconEvent::Click {
+                        button: MouseButton::Left,
+                        button_state: MouseButtonState::Up,
+                        ..
+                    } = event
+                    {
+                        windows::restore_last_active_or_main(tray.app_handle());
+                    }
+                });
+            if let Some(icon) = handle.default_window_icon() {
+                tray = tray.icon(icon.clone());
+            }
+            tray.build(handle)?;
+
+            // --- Scorciatoia globale (Quick Add) -------------------------------
+            let combo = if cfg!(target_os = "macos") {
+                "Command+Shift+Space"
+            } else {
+                "Control+Shift+Space"
+            };
+            if let Err(e) = handle.global_shortcut().register(combo) {
+                eprintln!("[toodly] impossibile registrare la scorciatoia globale {combo}: {e}");
+            }
+    Ok(())
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let launched_by_autostart = std::env::args().any(|a| a == "--autostart");
 
+    #[cfg_attr(mobile, allow(unused_mut))]
     let mut builder = tauri::Builder::default();
 
-    // Deve essere il primo plugin: una seconda istanza porta in primo piano la prima.
-    builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-        windows::restore_last_active_or_main(app);
-    }));
+    // Plugin solo desktop. Il single-instance deve essere il primo: una seconda istanza porta in primo piano la prima.
+    #[cfg(desktop)]
+    {
+        builder = builder
+            .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+                windows::restore_last_active_or_main(app);
+            }))
+            .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec!["--autostart"])))
+            .plugin(
+                tauri_plugin_global_shortcut::Builder::new()
+                    .with_handler(|app, _shortcut, event| {
+                        if event.state == ShortcutState::Pressed {
+                            windows::show_quick(app);
+                        }
+                    })
+                    .build(),
+            )
+            .manage(TrayItems(Mutex::new(None)));
+    }
+
+    // solo mobile: lettura del QR di abbinamento con la fotocamera
+    #[cfg(mobile)]
+    {
+        builder = builder.plugin(tauri_plugin_barcode_scanner::init());
+    }
 
     builder
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(
             // Lo schema è gestito dal frontend (src/lib/schema.ts) perché ogni finestra
             // ha un proprio file database con nome dinamico.
             tauri_plugin_sql::Builder::default().build(),
         )
-        .plugin(tauri_plugin_autostart::init(
-            MacosLauncher::LaunchAgent,
-            Some(vec!["--autostart"]),
-        ))
-        .plugin(
-            tauri_plugin_global_shortcut::Builder::new()
-                .with_handler(|app, _shortcut, event| {
-                    if event.state == ShortcutState::Pressed {
-                        windows::show_quick(app);
-                    }
-                })
-                .build(),
-        )
         .manage(windows::AppState::default())
-        .manage(TrayItems(Mutex::new(None)))
+        .manage(vault::commands::VaultState::default())
         .invoke_handler(tauri::generate_handler![
             windows::open_window,
             windows::report_route,
@@ -112,82 +214,60 @@ pub fn run() {
             attachments::open_external,
             attachments::save_text_file,
             attachments::read_attachment,
+            vault::commands::vault_status,
+            vault::commands::vault_discard,
+            vault::commands::vault_configure,
+            vault::commands::vault_touch,
+            vault::commands::vault_create,
+            vault::commands::vault_unlock,
+            vault::commands::vault_unlock_recovery,
+            vault::commands::vault_lock,
+            vault::commands::vault_change_password,
+            vault::commands::vault_set_recovery,
+            vault::commands::vault_list,
+            vault::commands::vault_get,
+            vault::commands::vault_save,
+            vault::commands::vault_delete,
+            vault::commands::vault_overwritten_list,
+            vault::commands::vault_overwritten_restore,
+            vault::commands::vault_overwritten_discard,
+            vault::commands::vault_totp,
+            vault::commands::vault_copy,
+            vault::commands::vault_generate,
+            vault::commands::vault_parse_otpauth,
+            vault::commands::vault_open_url,
+            vault::commands::vault_export_csv,
+            vault::commands::vault_import_csv,
+            vault::commands::vault_backup,
+            vault::commands::vault_restore,
+            sync::commands::sync_status,
+            sync::commands::sync_set_server,
+            sync::commands::sync_pairing_start,
+            sync::commands::sync_pairing_cancel,
+            sync::commands::sync_pair,
+            sync::commands::sync_now,
+            sync::commands::sync_forget_peer,
+            sync::commands::sync_forget_remote,
+            sync::commands::sync_set_device_name,
+            sync::commands::sync_set_vault,
+            sync::commands::sync_prepare,
         ])
         .on_window_event(|window, event| {
-            let app = window.app_handle();
-            let label = window.label().to_string();
-            match event {
-                WindowEvent::Moved(_) | WindowEvent::Resized(_) => {
-                    windows::capture_geometry(app, &label);
-                }
-                WindowEvent::Focused(true) => windows::set_last_active(app, &label),
-                WindowEvent::Focused(false) => {
-                    if label == windows::QUICK_LABEL {
-                        let _ = window.hide();
-                    }
-                }
-                WindowEvent::CloseRequested { api, .. } => {
-                    if label == windows::QUICK_LABEL {
-                        api.prevent_close();
-                        let _ = window.hide();
-                    } else if windows::is_last_app_window(app, &label) {
-                        // ultima finestra: chiede se uscire o restare nella tray
-                        api.prevent_close();
-                        let _ = window.emit("close-confirm", ());
-                    }
-                }
-                WindowEvent::Destroyed => windows::forget_window(app, &label),
-                _ => {}
-            }
+            #[cfg(desktop)]
+            on_window_event_desktop(window, event);
+            #[cfg(mobile)]
+            let _ = (window, event);
         })
         .setup(move |app| {
             let handle = app.handle().clone();
 
-            // --- System tray ---------------------------------------------------
-            let (l_new, l_quick, l_quit) = tray_labels(&saved_lang(&handle));
-            let m_new = MenuItem::with_id(&handle, "new_window", l_new, true, None::<&str>)?;
-            let m_quick = MenuItem::with_id(&handle, "quick_task", l_quick, true, None::<&str>)?;
-            let m_quit = MenuItem::with_id(&handle, "quit", l_quit, true, None::<&str>)?;
-            let menu = Menu::with_items(&handle, &[&m_new, &m_quick, &m_quit])?;
-            *handle.state::<TrayItems>().0.lock().unwrap() = Some((m_new.clone(), m_quick.clone(), m_quit.clone()));
-
-            let mut tray = TrayIconBuilder::with_id("toodly-tray")
-                .tooltip("toodly")
-                .menu(&menu)
-                .show_menu_on_left_click(false)
-                .on_menu_event(|app, event| match event.id.as_ref() {
-                    "new_window" => windows::spawn_new_window(app, None),
-                    "quick_task" => windows::show_quick(app),
-                    "quit" => windows::quit(app),
-                    _ => {}
-                })
-                .on_tray_icon_event(|tray, event| {
-                    if let TrayIconEvent::Click {
-                        button: MouseButton::Left,
-                        button_state: MouseButtonState::Up,
-                        ..
-                    } = event
-                    {
-                        windows::restore_last_active_or_main(tray.app_handle());
-                    }
-                });
-            if let Some(icon) = app.default_window_icon() {
-                tray = tray.icon(icon.clone());
-            }
-            tray.build(&handle)?;
-
-            // --- Scorciatoia globale (Quick Add) -------------------------------
-            let combo = if cfg!(target_os = "macos") {
-                "Command+Shift+Space"
-            } else {
-                "Control+Shift+Space"
-            };
-            if let Err(e) = handle.global_shortcut().register(combo) {
-                eprintln!("[toodly] impossibile registrare la scorciatoia globale {combo}: {e}");
-            }
+            #[cfg(desktop)]
+            setup_desktop(&handle)?;
 
             // --- Finestre: ripristino dello stato salvato ----------------------
+            vault::commands::start_idle_watcher(handle.clone());
             windows::init_datasets(&handle);
+            sync::commands::init(&handle);
             windows::create_quick_window(&handle);
             windows::restore_windows(&handle, launched_by_autostart);
             Ok(())
@@ -195,6 +275,7 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("errore durante l'avvio di toodly")
         .run(|_app, event| {
+            #[cfg(desktop)]
             if let RunEvent::ExitRequested { code, api, .. } = event {
                 // code == None: chiusa l'ultima finestra -> restiamo nel tray.
                 // code == Some(_): uscita esplicita (menu "Esci").
@@ -202,5 +283,7 @@ pub fn run() {
                     api.prevent_exit();
                 }
             }
+            #[cfg(mobile)]
+            let _ = event;
         });
 }

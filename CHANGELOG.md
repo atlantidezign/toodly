@@ -7,6 +7,28 @@ The section of the version being released is used as the text of the GitHub rele
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-11-28
+
+### Added
+- **Vault sync keeps what it overwrites**: if the same vault entry is edited on two devices between two syncs, the later edit still wins, but the replaced version (still encrypted) is kept for 30 days and can be restored as a new entry from *Vault security → Versions replaced by sync*.
+- Sync with a PC and **two or more phones**: a row edited offline on one phone that reaches the PC late is now forwarded to the other phones too (the PC remembers when it received each row, not only the edit stamp).
+- Android: the side menu's bottom buttons (Settings, Statistics…) are no longer hidden under the system Back/Home buttons (safe-area padding on the menu).
+- Android: a quick *debug APK* recipe that installs without a keystore or USB (BUILDING.md).
+- **Password vault** (Settings → Password vault, off by default; a *Vault password* entry then appears in the sidebar). An encrypted password manager, separate from the to-do data sets, with its own master password that never leaves the computer:
+  - Entries with group, title, username, password, address, notes, **TOTP** (two-factor codes computed locally, with a countdown), icon and colour, favourite, password **expiry** (badges for expired / expiring within 14 days), creation and modification dates and a history of the last 10 passwords. Groups and sub-groups.
+  - **Cryptography**: master password → Argon2id → key that wraps a random vault key; every entry is encrypted with XChaCha20-Poly1305 and bound to its own row. The database (`vault.db`) is opened only by the Rust backend; the interface never sees keys, and the list never carries passwords, notes or TOTP secrets.
+  - Optional **recovery key** (shown once), change of master password, password generator (length, character classes, avoid ambiguous characters), automatic **lock** after inactivity (1 min – never) and when the last window closes to the tray, copy to the clipboard done by the backend with automatic **clearing** (15 s – never).
+  - **Import** from CSV (Bitwarden, Chrome, Edge, Firefox, KeePass, KeePassXC; groups are created, duplicates skipped), **export** to plaintext CSV after re-entering the master password, and an encrypted **vault backup / restore** file. The normal toodly backup does not include the vault.
+  - The master password should have at least 12 characters; a shorter one is accepted only after a *Weak password — use anyway?* confirmation (when creating the vault and when changing the password).
+  - Design: [docs/DEVELOPER.md](docs/DEVELOPER.md) §9.
+
+- **Android shell (experimental)**: on a phone (or with `?mobile=1` in a browser) toodly shows a touch layout — sidebar as a drawer, bottom bar with List / Kanban / Calendar, full-screen task panel, 3-day calendar. Desktop-only features (tray, shortcuts, autostart, several windows) are compiled out on mobile. The Android back button closes dialogs, the menu and the task panel before leaving. Build steps (Android, signed APK, and iOS on a Mac) in [docs/BUILDING.md](docs/BUILDING.md).
+- **Password vault on the phone**: *Settings → Sync → Sync the password vault too* (on both devices) syncs the vault as ciphertext only — the master password is typed on each device and never travels. Changes, deletions and master-password changes merge by last writer; two unrelated vaults are reported and you choose which to keep. The phone has a compact vault (search, folders, full-screen detail, copy, TOTP, add/edit, camera scan of TOTP QR codes), blocks screenshots (`FLAG_SECURE`), disables Google backup of the app (`allowBackup=false`) and locks the vault after 30 s in the background. New command `npm run android:setup` applies the Android customisations (icons, secure-screen bridge, no backup) after `tauri android init`.
+- **PC ↔ phone sync on the local network** (Settings → Sync): the PC listens, the phone pairs by scanning a QR shown on the PC (or pasting the one-time code) and the two keep all data sets identical in both directions, with last-writer-wins per row, deletions and clock-offset correction. Traffic is TLS with a self-signed certificate pinned at pairing. Timestamps use a hybrid logical clock, so a device whose clock is moved backwards still pushes its later edits. Attachments and device preferences are not synced; the vault only on request (next item). New columns/tables in the database: `updated_at` on every synced table, `_tombstones`, `_sync_meta` and triggers (installed when sync is used). Design and notes: [docs/DEVELOPER.md](docs/DEVELOPER.md) §10.
+
+### Security
+- A strict **Content-Security-Policy** is now set in `tauri.conf.json` (scripts, frames and network connections limited to the app itself; Markdown images from the web stay blocked).
+
 ## [1.3.6] - 2026-10-29
 
 ### Added

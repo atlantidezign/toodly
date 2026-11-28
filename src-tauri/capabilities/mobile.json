@@ -1,0 +1,21 @@
+{
+  "$schema": "../gen/schemas/mobile-schema.json",
+  "identifier": "mobile",
+  "description": "Permessi per l'app Android di toodly (senza avvio automatico, badge e icone di sistema)",
+  "windows": [
+    "*"
+  ],
+  "platforms": [
+    "android",
+    "iOS"
+  ],
+  "permissions": [
+    "core:default",
+    "sql:default",
+    "sql:allow-execute",
+    "dialog:default",
+    "notification:default",
+    "core:window:allow-set-title",
+    "barcode-scanner:default"
+  ]
+}

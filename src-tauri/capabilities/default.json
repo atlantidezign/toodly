@@ -1,8 +1,10 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Permessi per tutte le finestre di toodly",
-  "windows": ["*"],
+  "description": "Permessi per tutte le finestre di toodly (desktop)",
+  "windows": [
+    "*"
+  ],
   "permissions": [
     "core:default",
     "sql:default",
@@ -15,5 +17,10 @@
     "core:window:allow-set-title",
     "core:window:allow-set-overlay-icon",
     "core:window:allow-set-badge-count"
+  ],
+  "platforms": [
+    "windows",
+    "macOS",
+    "linux"
   ]
 }

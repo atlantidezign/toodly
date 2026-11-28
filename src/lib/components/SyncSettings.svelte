@@ -1,0 +1,280 @@
+<script lang="ts">
+	import { onDestroy, untrack } from 'svelte';
+	import { Switch } from 'bits-ui';
+	import { RefreshCw, QrCode, Trash2, Link, Copy, ScanLine } from '@lucide/svelte';
+	import { scan, Format, checkPermissions, requestPermissions } from '@tauri-apps/plugin-barcode-scanner';
+	import { t as tt } from '../i18n.svelte';
+	import { showToast, askConfirm } from '../nav.svelte';
+	import { isMobile } from '../platform';
+	import { vaultApi } from '../vault';
+	import { syncApi, syncAll, sync, refreshSync, type SyncStatus, type PairingInfo } from '../sync.svelte';
+
+	let { active = false }: { active?: boolean } = $props();
+	let st = $state<SyncStatus | null>(null);
+	let pairing = $state<PairingInfo | null>(null);
+	let left = $state(0);
+	let code = $state('');
+	let host = $state('');
+	let name = $state('');
+	let err = $state('');
+	let timer: ReturnType<typeof setInterval> | undefined;
+
+	async function load() {
+		st = await refreshSync();
+		if (st) name = st.device_name;
+	}
+	// ogni volta che la finestra delle impostazioni si apre si rilegge lo stato
+	$effect(() => {
+		if (active) untrack(load);
+		else stopPairing(false);
+	});
+	onDestroy(() => stopPairing(false));
+
+	async function toggleVault(on: boolean) {
+		err = '';
+		try {
+			await syncApi.setVault(on);
+		} catch (e) {
+			err = String(e);
+		}
+		await load();
+	}
+	function discardVault() {
+		askConfirm({
+			title: tt('Usare il vault dell\'altro dispositivo'),
+			message: tt('Il vault di questo dispositivo verrà eliminato e sostituito da quello dell\'altro, che ti chiederà la sua password master. Esporta o copia prima ciò che ti serve: l\'operazione non si può annullare.'),
+			label: tt('Elimina e usa l\'altro'),
+			danger: true,
+			run: async () => {
+				await vaultApi.discard();
+				sync.vault = '';
+				await syncAll(true);
+				await load();
+			}
+		});
+	}
+	async function toggleServer(on: boolean) {
+		err = '';
+		try {
+			await syncApi.setServer(on);
+			if (!on) stopPairing(false);
+		} catch (e) {
+			err = String(e);
+		}
+		await load();
+	}
+
+	async function startPairing() {
+		err = '';
+		try {
+			pairing = await syncApi.pairingStart(host.trim() || undefined);
+			left = pairing.expires_in;
+			clearInterval(timer);
+			timer = setInterval(() => {
+				left -= 1;
+				if (left <= 0) stopPairing(true);
+			}, 1000);
+			await load();
+		} catch (e) {
+			err = String(e);
+		}
+	}
+	function stopPairing(cancelRemote: boolean) {
+		clearInterval(timer);
+		if (pairing && cancelRemote) void syncApi.pairingCancel();
+		pairing = null;
+	}
+
+	async function copyCode() {
+		if (!pairing) return;
+		try {
+			await navigator.clipboard.writeText(pairing.payload);
+			showToast(tt('Codice copiato'));
+		} catch {
+			showToast(tt('Copia non riuscita: selezionare il testo a mano'));
+		}
+	}
+
+	/** Telefono: legge il QR mostrato dal PC con la fotocamera e abbina. */
+	async function scanQr() {
+		err = '';
+		try {
+			let p = await checkPermissions();
+			if (p !== 'granted') p = await requestPermissions();
+			if (p !== 'granted') {
+				err = tt('Serve il permesso di usare la fotocamera.');
+				return;
+			}
+			const r = await scan({ windowed: false, formats: [Format.QRCode] });
+			code = r.content;
+			await pair();
+		} catch (e) {
+			const m = String(e);
+			if (!/cancel/i.test(m)) err = m;
+		}
+	}
+
+	async function pair() {
+		err = '';
+		try {
+			const id = await syncApi.pair(code.trim());
+			code = '';
+			await load();
+			showToast(tt('Abbinato. Sincronizzo…'));
+			await syncAll(true);
+			await load();
+			void id;
+		} catch (e) {
+			err = String(e);
+		}
+	}
+
+	async function now() {
+		await syncAll(true);
+		await load();
+	}
+	async function saveName() {
+		try {
+			await syncApi.setName(name);
+			await load();
+		} catch (e) {
+			err = String(e);
+		}
+	}
+	function forgetPeer(id: string, n: string) {
+		askConfirm({
+			title: tt('Rimuovere il dispositivo'),
+			message: tt('Rimuovere «{n}»? Non potrà più sincronizzare con questo dispositivo.', { n }),
+			label: tt('Rimuovi'),
+			danger: true,
+			run: async () => {
+				await syncApi.forgetPeer(id);
+				await load();
+			}
+		});
+	}
+	function forgetRemote(id: string, n: string) {
+		askConfirm({
+			title: tt('Scollegare il dispositivo'),
+			message: tt('Scollegare «{n}»? I dati già sincronizzati restano qui.', { n }),
+			label: tt('Scollega'),
+			danger: true,
+			run: async () => {
+				await syncApi.forgetRemote(id);
+				await load();
+			}
+		});
+	}
+	const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : tt('mai'));
+</script>
+
+<section class="space-y-3">
+	<h4 class="mb-2.5 border-b border-border pb-1 text-[11.5px] font-semibold tracking-wider text-accent uppercase">{tt('Sincronizzazione')}</h4>
+	<p class="text-[12px] text-muted">
+		{isMobile
+			? tt('Collega il telefono al PC sulla stessa rete Wi-Fi: i task si sincronizzano nei due sensi. Gli allegati e le preferenze del dispositivo restano locali.')
+			: tt('Sincronizza i dati con il telefono (o un altro PC) sulla stessa rete. I dati viaggiano cifrati e solo verso i dispositivi che abbini.')}
+	</p>
+
+	{#if st}
+		<div class="flex items-center gap-3">
+			<label class="flex-1">
+				<div class="font-medium">{tt('Nome di questo dispositivo')}</div>
+				<input class="field mt-1 w-full" bind:value={name} maxlength="60" onchange={saveName} />
+			</label>
+		</div>
+
+		<div class="flex items-center gap-3">
+			<div class="flex-1">
+				<div class="font-medium">{tt('Sincronizza anche il vault password')}</div>
+				<div class="text-[12px] text-muted">{tt('Va acceso su entrambi i dispositivi. Viaggiano solo dati cifrati: la password master non lascia mai il dispositivo e va digitata su ciascuno. Un telefono smarrito conserva una copia cifrata del vault, protetta solo dalla password master.')}</div>
+			</div>
+			<Switch.Root checked={st.vault_sync} onCheckedChange={toggleVault} class="relative h-6 w-10 shrink-0 rounded-full bg-hover transition-colors data-[state=checked]:bg-accent">
+				<Switch.Thumb class="block size-5 translate-x-0.5 rounded-full bg-white shadow transition-transform data-[state=checked]:translate-x-[18px]" />
+			</Switch.Root>
+		</div>
+		{#if st.vault_sync && sync.vault === 'remote_off'}
+			<p class="text-[12px] text-muted">{tt('Il vault non si sincronizza finché non lo accendi anche sull\'altro dispositivo.')}</p>
+		{:else if st.vault_sync && sync.vault === 'conflict'}
+			<div class="space-y-2 rounded-lg border border-p3 p-3">
+				<p class="text-[12.5px]">{tt('I due dispositivi hanno vault diversi e non si possono fondere. Scegli quale tenere.')}</p>
+				<button class="btn" onclick={discardVault}>{tt('Usa il vault dell\'altro dispositivo…')}</button>
+			</div>
+		{/if}
+
+		{#if !isMobile}
+			<div class="flex items-center gap-3">
+				<div class="flex-1">
+					<div class="font-medium">{tt('Consenti la sincronizzazione')}</div>
+					<div class="text-[12px] text-muted">
+						{#if st.server_enabled && st.server_port}{tt('In ascolto su {host}:{port}', { host: st.host ?? '?', port: st.server_port })}{:else}{tt('Gli altri dispositivi possono collegarsi a questo PC.')}{/if}
+					</div>
+				</div>
+				<Switch.Root checked={st.server_enabled} onCheckedChange={toggleServer} class="relative h-6 w-10 shrink-0 rounded-full bg-hover transition-colors data-[state=checked]:bg-accent">
+					<Switch.Thumb class="block size-5 translate-x-0.5 rounded-full bg-white shadow transition-transform data-[state=checked]:translate-x-[18px]" />
+				</Switch.Root>
+			</div>
+
+			{#if st.server_enabled}
+				{#if pairing}
+					<div class="space-y-2 rounded-lg border border-border p-3">
+						<div class="mx-auto w-fit rounded bg-white p-1 [&>svg]:block [&>svg]:size-[220px]">{@html pairing.qr_svg}</div>
+						<p class="text-center text-[12px] text-muted">{tt('Sul telefono: Impostazioni → Sincronizzazione → Scansiona il QR (o incolla il codice). Valido {s} s, una sola volta.', { s: left })}</p>
+						<textarea class="field h-16 w-full font-mono text-[11px]" readonly value={pairing.payload}></textarea>
+						<div class="flex gap-2">
+							<button class="btn" onclick={copyCode}><Copy size={14} />{tt('Copia il codice')}</button>
+							<button class="btn" onclick={() => stopPairing(true)}>{tt('Annulla')}</button>
+						</div>
+					</div>
+				{:else}
+					<p class="text-[12px] text-muted">{tt('Per collegare il telefono: premi «Abbina un dispositivo…» (appare il QR), poi sul telefono apri Impostazioni → Sincronizzazione → Scansiona il QR del PC. Telefono e PC devono essere sulla stessa rete Wi-Fi.')}</p>
+					<div class="flex items-end gap-2">
+						<label class="flex-1">
+							<div class="text-[12px] text-muted">{tt('Indirizzo del PC (solo se quello rilevato non funziona)')}</div>
+							<input class="field mt-1 w-full" placeholder={st.host ?? '192.168.1.20'} bind:value={host} />
+						</label>
+						<button class="btn" onclick={startPairing}><QrCode size={14} />{tt('Abbina un dispositivo…')}</button>
+					</div>
+				{/if}
+			{/if}
+
+			{#if st.peers.length}
+				<div class="space-y-1">
+					<div class="text-[12px] font-medium text-muted">{tt('Dispositivi abbinati')}</div>
+					{#each st.peers as p (p.id)}
+						<div class="flex items-center gap-2 rounded-lg bg-hover px-3 py-1.5">
+							<span class="flex-1 truncate">{p.name}</span>
+							<button class="icon-btn" aria-label={tt('Rimuovi')} onclick={() => forgetPeer(p.id, p.name)}><Trash2 size={14} /></button>
+						</div>
+					{/each}
+				</div>
+			{/if}
+		{/if}
+
+		<div class="space-y-2">
+			<div class="text-[12px] font-medium text-muted">{isMobile ? tt('PC collegato') : tt('Collegato a un altro dispositivo')}</div>
+			{#each st.remotes as r (r.id)}
+				<div class="flex flex-wrap items-center gap-2 rounded-lg bg-hover px-3 py-1.5">
+					<div class="min-w-[8rem] flex-1">
+						<div class="truncate">{r.name}</div>
+						<div class="text-[11.5px] text-muted">{tt('Ultima sincronizzazione')}: {fmt(r.last_sync)}</div>
+					</div>
+					<button class="btn" disabled={sync.busy} onclick={now}><RefreshCw size={14} class={sync.busy ? 'animate-spin' : ''} />{tt('Sincronizza ora')}</button>
+					<button class="icon-btn" aria-label={tt('Scollega')} onclick={() => forgetRemote(r.id, r.name)}><Trash2 size={14} /></button>
+				</div>
+			{/each}
+			{#if isMobile}
+				<button class="btn btn-primary w-full justify-center" onclick={scanQr}><ScanLine size={15} />{tt('Scansiona il QR del PC')}</button>
+			{/if}
+			<div class="flex items-end gap-2">
+				<label class="flex-1">
+					<div class="text-[12px] text-muted">{isMobile ? tt('…oppure incolla il codice') : tt('Codice di abbinamento (dal PC)')}</div>
+					<input class="field mt-1 w-full font-mono text-[11px]" placeholder="toodly1:…" bind:value={code} />
+				</label>
+				<button class="btn" disabled={!code.trim()} onclick={pair}><Link size={14} />{tt('Abbina')}</button>
+			</div>
+		</div>
+		{#if err}<p class="text-[12px] text-p3">{err}</p>{/if}
+		{#if sync.lastError && !err}<p class="text-[12px] text-p3">{tt('Ultimo tentativo non riuscito')}: {sync.lastError}</p>{/if}
+	{/if}
+</section>

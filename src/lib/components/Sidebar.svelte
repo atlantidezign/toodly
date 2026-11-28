@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Sun, CalendarRange, Flag, Layers, Plus, Settings, AppWindow, Filter as FilterIcon, FilterX, FileDown, Pencil, ListPlus, ChartColumn, Hash } from '@lucide/svelte';
+	import { Sun, CalendarRange, Flag, Layers, Plus, Settings, AppWindow, Filter as FilterIcon, FilterX, FileDown, Pencil, ListPlus, ChartColumn, Hash, Lock } from '@lucide/svelte';
 	import { t } from '../i18n.svelte';
 	import MoneyChip from './MoneyChip.svelte';
 	import { ecoShow, sumOf } from '../economy.svelte';
@@ -10,6 +10,9 @@
 	import { openWindow } from '../windowing';
 	import { dropzone } from '../dnd.svelte';
 	import { panel } from '../layoutui.svelte';
+
+	let { mobile = false }: { mobile?: boolean } = $props();
+	import { uiprefs } from '../uiprefs.svelte';
 
 	const smart = [
 		{ id: 'today', label: 'Oggi', icon: Sun },
@@ -64,17 +67,17 @@
 			<span class="truncate">{raw ? label : t(label)}</span>
 		</button>
 		{#if exp}
-			<button class="icon-btn mr-0.5 size-6 opacity-0 group-hover:opacity-100" title={t('Esporta in .md')} aria-label={t('Esporta in .md')} onclick={exp}><FileDown size={12} /></button>
+			<button class="icon-btn mr-0.5 size-6 opacity-0 group-hover:opacity-100 max-sm:hidden" title={t('Esporta in .md')} aria-label={t('Esporta in .md')} onclick={exp}><FileDown size={12} /></button>
 		{/if}
 		{#if edit}
-			<button class="icon-btn mr-0.5 size-6 opacity-0 group-hover:opacity-100" aria-label={t('Modifica')} onclick={edit}><Pencil size={12} /></button>
+			<button class="icon-btn mr-0.5 size-6 opacity-0 group-hover:opacity-100 max-sm:hidden" aria-label={t('Modifica')} onclick={edit}><Pencil size={12} /></button>
 		{/if}
 		{#if listMoney[id]}<MoneyChip money={listMoney[id]} class="mr-1.5" />{/if}
 		<span class="mr-2.5 text-[11.5px] text-muted tabular-nums">{counts[id] || ''}</span>
 	</div>
 {/snippet}
 
-<nav class="flex h-full shrink-0 flex-col bg-sidebar select-none" style="width:{panel.sidebar}px">
+<nav class="flex h-full shrink-0 flex-col bg-sidebar select-none" style={mobile ? 'width:100%' : `width:${panel.sidebar}px`}>
 	<div class="flex items-center gap-2 px-4 pt-4 pb-3">
 		<img src="/logo.png" alt="" class="size-7 object-contain" draggable="false" />
 		<span class="text-[20px] leading-none" style="font-family: 'Quicksand', var(--font-sans); font-weight: 700">toodly</span>
@@ -84,6 +87,10 @@
 		{#each smart as s (s.id)}
 			{@render item(s.id, s.label, null, s.icon)}
 		{/each}
+
+		{#if uiprefs.showVault}
+			{@render item('vault', 'Vault password', null, Lock, undefined, false)}
+		{/if}
 
 		<div class="flex items-center px-2.5 pt-5 pb-1 text-[11px] font-semibold tracking-wider text-faint uppercase">
 			{t('Liste')}
@@ -121,10 +128,10 @@
 	</div>
 
 	<div class="flex items-center gap-1 border-t border-border p-2">
-		<button class="btn btn-ghost flex-1 justify-start" onclick={() => openWindow()} title={t('Apri una nuova finestra (Ctrl+N)')}>
+		{#if mobile}<span class="flex-1"></span>{:else}<button class="btn btn-ghost flex-1 justify-start" onclick={() => openWindow()} title={t('Apri una nuova finestra (Ctrl+N)')}>
 			<AppWindow size={15} /> {t('Nuova finestra')}
-		</button>
-		<button class="icon-btn" aria-label={t('Aggiungi più task da testo')} title={t('Aggiungi più task da testo') + ' (Ctrl+Shift+I)'} onclick={() => (ui.bulkOpen = true)}><ListPlus size={16} /></button>
+		</button>{/if}
+		{#if !mobile}<button class="icon-btn" aria-label={t('Aggiungi più task da testo')} title={t('Aggiungi più task da testo') + ' (Ctrl+Shift+I)'} onclick={() => (ui.bulkOpen = true)}><ListPlus size={16} /></button>{/if}
 		<button class="icon-btn" aria-label={t('Statistiche')} title={t('Statistiche')} onclick={() => (ui.statsOpen = true)}><ChartColumn size={16} /></button>
 		<button class="icon-btn" aria-label={t('Impostazioni')} onclick={() => (ui.settingsOpen = true)}><Settings size={16} /></button>
 	</div>

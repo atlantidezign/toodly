@@ -10,12 +10,18 @@ const KEY_TOUR = 'toodly.tourDone';
 const KEY_DENSITY = 'toodly.density';
 const KEY_SCALE = 'toodly.textScale';
 const KEY_SECTIONS = 'toodly.drawerClosed';
+const KEY_VAULT = 'toodly.showVault';
+const KEY_VAULT_IDLE = 'toodly.vaultIdle';
+const KEY_VAULT_CLIP = 'toodly.vaultClip';
 
-export const uiprefs = $state<{ showBadge: boolean; promptDone: boolean; showNumbers: boolean; showEconomy: boolean; economyOff: string[]; remindersEnabled: boolean; allDayTime: string; tourDone: boolean; closedSections: string[]; density: 'compact' | 'normal' | 'comfy'; textScale: number }>({
+export const uiprefs = $state<{ showBadge: boolean; promptDone: boolean; showNumbers: boolean; showEconomy: boolean; showVault: boolean; vaultIdle: number; vaultClip: number; economyOff: string[]; remindersEnabled: boolean; allDayTime: string; tourDone: boolean; closedSections: string[]; density: 'compact' | 'normal' | 'comfy'; textScale: number }>({
 	showBadge: true,
 	promptDone: false,
 	showNumbers: false,
 	showEconomy: false,
+	showVault: false,
+	vaultIdle: 300,
+	vaultClip: 30,
 	economyOff: [],
 	remindersEnabled: true,
 	allDayTime: '09:00',
@@ -50,6 +56,11 @@ function load() {
 	uiprefs.promptDone = get(KEY_PROMPT_DONE) === '1';
 	uiprefs.showBadge = get(KEY_BADGE) !== '0';
 	uiprefs.showEconomy = get(KEY_ECONOMY) === '1';
+	uiprefs.showVault = get(KEY_VAULT) === '1';
+	const vi = Number(get(KEY_VAULT_IDLE) ?? 300);
+	uiprefs.vaultIdle = Number.isFinite(vi) && vi >= 0 ? vi : 300;
+	const vc = Number(get(KEY_VAULT_CLIP) ?? 30);
+	uiprefs.vaultClip = Number.isFinite(vc) && vc >= 0 ? vc : 30;
 	try {
 		const off = JSON.parse(get(KEY_ECO_OFF) ?? '[]');
 		uiprefs.economyOff = Array.isArray(off) ? off.filter((x) => typeof x === 'string') : [];
@@ -98,6 +109,18 @@ export function setShowNumbers(v: boolean) {
 export function setShowEconomy(v: boolean) {
 	uiprefs.showEconomy = v;
 	put(KEY_ECONOMY, v ? '1' : '0');
+}
+export function setShowVault(v: boolean) {
+	uiprefs.showVault = v;
+	put(KEY_VAULT, v ? '1' : '0');
+}
+export function setVaultIdle(v: number) {
+	uiprefs.vaultIdle = v;
+	put(KEY_VAULT_IDLE, String(v));
+}
+export function setVaultClip(v: number) {
+	uiprefs.vaultClip = v;
+	put(KEY_VAULT_CLIP, String(v));
 }
 /** Mostra o nasconde gli importi in una vista (o superficie) quando «Economia» è attiva. */
 export function setEconomyIn(view: string, on: boolean) {

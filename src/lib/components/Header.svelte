@@ -32,8 +32,10 @@
 		{ id: 'due', label: 'Data di scadenza', short: 'Data di scadenza' }
 	] as const;
 
+	const isVault = $derived(nav.scope === 'vault' && uiprefs.showVault);
 	const SMART: Record<string, string> = { today: 'Oggi', next7: 'Prossimi 7 giorni', important: 'Importanti', all: 'Tutti i task', inbox: 'Inbox' };
 	const title = $derived.by(() => {
+		if (isVault) return t('Vault password');
 		const s = parseScope(nav.scope);
 		if (s.kind === 'list') return store.listOf(s.id)?.name ?? t('Lista');
 		if (s.kind === 'tag') return '#' + s.id;
@@ -64,6 +66,7 @@
 <header class="flex h-14 shrink-0 items-center gap-3 border-b border-border px-5">
 	<h1 class="truncate text-[17px] font-semibold tracking-tight">{title}</h1>
 
+	{#if !isVault}
 	<div class="relative ml-3 flex rounded-lg bg-hover p-0.5">
 		{#each shownModes as m (m.id)}
 			<button
@@ -77,9 +80,12 @@
 			</button>
 		{/each}
 	</div>
+	{/if}
 
 	<div class="ml-auto flex items-center gap-2">
-		{#if nav.mode === 'list'}
+		{#if isVault}
+			<!-- il vault ha la sua barra degli strumenti -->
+		{:else if nav.mode === 'list'}
 			<DropdownMenu.Root>
 				<DropdownMenu.Trigger class="btn"><ArrowUpDown size={14} />{t('Ordina')}: {t(sorts.find((s) => s.id === nav.sort)?.short ?? 'Manuale').split(' ')[0]}</DropdownMenu.Trigger>
 				<DropdownMenu.Portal>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { isMobile } from '../platform';
 	import UnscheduledPanel from './UnscheduledPanel.svelte';
 	import MonthGrid from './MonthGrid.svelte';
 	import WeekGrid from './WeekGrid.svelte';
@@ -28,7 +29,7 @@
 </script>
 
 <div class="flex h-full min-h-0">
-	<UnscheduledPanel {tasks} />
+	{#if !isMobile}<UnscheduledPanel {tasks} />{/if}
 	{#if nav.cal === 'month'}
 		<MonthGrid {tasks} anchor={nav.date} />
 	{:else}

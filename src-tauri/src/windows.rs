@@ -1,16 +1,24 @@
 //! Gestione multi-finestra: creazione, persistenza del layout, ripristino,
 //! finestra di Quick Add e uscita dall'applicazione.
+//!
+//! Su Android (`cfg(mobile)`) esiste una sola finestra, `main`: il registro dei set di dati e
+//! l'assegnazione del set funzionano come su desktop, mentre geometria, tray, Quick Add e
+//! finestre multiple sono solo desktop.
+
+// Su mobile esiste una sola finestra: le funzioni di gestione multi-finestra restano solo per il desktop.
+#![cfg_attr(mobile, allow(dead_code))]
 
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
-use tauri::{
-    AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow,
-    WebviewWindowBuilder,
-};
+#[cfg(desktop)]
+use tauri::{PhysicalPosition, PhysicalSize};
+use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 pub const QUICK_LABEL: &str = "quick";
+/// Etichetta dell'unica finestra su mobile.
+pub const MAIN_LABEL: &str = "main";
 const DEFAULT_ROUTE: &str = "/?scope=today&mode=list";
 const STATE_FILE: &str = "windows.json";
 const DATASETS_FILE: &str = "datasets.json";
@@ -119,7 +127,7 @@ fn schedule_save(app: &AppHandle) {
 
 /// Aggiorna posizione/dimensioni/stato massimizzato di una finestra tracciata.
 pub fn capture_geometry(app: &AppHandle, label: &str) {
-    if label == QUICK_LABEL {
+    if cfg!(mobile) || label == QUICK_LABEL {
         return;
     }
     let Some(win) = app.get_webview_window(label) else { return };
@@ -196,6 +204,7 @@ pub fn forget_window(app: &AppHandle, label: &str) {
 // Creazione / ripristino finestre
 // ---------------------------------------------------------------------------
 
+#[cfg_attr(mobile, allow(dead_code))]
 fn position_is_visible(app: &AppHandle, x: i32, y: i32, w: u32, h: u32) -> bool {
     let Ok(monitors) = app.available_monitors() else { return true };
     if monitors.is_empty() {
@@ -236,11 +245,11 @@ pub fn db_file_name(id: &str) -> String {
     }
 }
 
-fn valid_id(id: &str) -> bool {
+pub(crate) fn valid_id(id: &str) -> bool {
     !id.is_empty() && id.len() < 64 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
 
-fn config_dir(app: &AppHandle) -> Option<std::path::PathBuf> {
+pub(crate) fn config_dir(app: &AppHandle) -> Option<std::path::PathBuf> {
     app.path().app_config_dir().ok()
 }
 
@@ -315,6 +324,45 @@ pub fn init_datasets(app: &AppHandle) {
     save_datasets(app);
 }
 
+// ---------------------------------------------------------------------------
+// Interfaccia per la sincronizzazione (src/sync)
+// ---------------------------------------------------------------------------
+
+/// (id, nome) di tutti i set di dati.
+pub fn dataset_list(app: &AppHandle) -> Vec<(String, String)> {
+    let st = app.state::<AppState>();
+    let g = st.inner.lock().unwrap();
+    g.datasets.iter().map(|d| (d.id.clone(), d.name.clone())).collect()
+}
+
+/// Percorso del file database di un set.
+pub fn db_path(app: &AppHandle, id: &str) -> Option<std::path::PathBuf> {
+    if !valid_id(id) {
+        return None;
+    }
+    let dir = config_dir(app)?;
+    std::fs::create_dir_all(&dir).ok()?;
+    Some(dir.join(db_file_name(id)))
+}
+
+/// Registra un set arrivato da un altro dispositivo (stesso identificativo). Se esiste già non fa nulla.
+pub fn register_dataset(app: &AppHandle, id: &str, name: &str) -> Result<(), String> {
+    if !valid_id(id) {
+        return Err("identificativo del set non valido".into());
+    }
+    {
+        let st = app.state::<AppState>();
+        let mut g = st.inner.lock().unwrap();
+        if g.datasets.iter().any(|d| d.id == id) {
+            return Ok(());
+        }
+        g.datasets.push(Dataset { id: id.to_string(), name: name.to_string(), created_at: now_iso() });
+    }
+    save_datasets(app);
+    let _ = app.emit("datasets-changed", ());
+    Ok(())
+}
+
 fn dataset_in_use(g: &Inner, id: &str, except_label: Option<&str>) -> bool {
     g.wins.iter().any(|w| w.ws.as_deref() == Some(id) && Some(w.label.as_str()) != except_label)
 }
@@ -371,7 +419,9 @@ pub fn create_window(
     saved: Option<&WinState>,
     dataset: Option<String>,
 ) -> tauri::Result<WebviewWindow> {
-    let label = label.unwrap_or_else(|| next_label(app));
+    // su mobile esiste una sola finestra: `main`
+    let label = if cfg!(mobile) { MAIN_LABEL.to_string() } else { label.unwrap_or_else(|| next_label(app)) };
+    #[cfg(desktop)]
     if let Some(existing) = app.get_webview_window(&label) {
         let _ = existing.unminimize();
         let _ = existing.show();
@@ -406,50 +456,77 @@ pub fn create_window(
         g.last_active = Some(label.clone());
     }
 
-    let win = WebviewWindowBuilder::new(app, &label, WebviewUrl::App(route.into()))
-        .title("toodly")
-        .inner_size(1180.0, 780.0)
-        .min_inner_size(820.0, 540.0)
-        .visible(false)
-        // Il drag&drop interno è gestito dal frontend (pointer events).
-        .disable_drag_drop_handler()
-        .build()?;
+    // su mobile la finestra `main` può già esistere (creata da tauri all'avvio): si riusa
+    #[cfg(mobile)]
+    let win = match app.get_webview_window(&label) {
+        Some(w) => w,
+        None => WebviewWindowBuilder::new(app, &label, WebviewUrl::App(route.into())).build()?,
+    };
 
-    let mut positioned = false;
-    if let Some(s) = saved {
-        if let (Some(w), Some(h)) = (s.w, s.h) {
-            let _ = win.set_size(PhysicalSize::new(w, h));
-            if let (Some(x), Some(y)) = (s.x, s.y) {
-                if position_is_visible(app, x, y, w, h) {
-                    let _ = win.set_position(PhysicalPosition::new(x, y));
-                    positioned = true;
+    #[cfg(desktop)]
+    let win = {
+        let win = WebviewWindowBuilder::new(app, &label, WebviewUrl::App(route.into()))
+            .title("toodly")
+            .inner_size(1180.0, 780.0)
+            .min_inner_size(820.0, 540.0)
+            .visible(false)
+            // Il drag&drop interno è gestito dal frontend (pointer events).
+            .disable_drag_drop_handler()
+            .build()?;
+
+        let mut positioned = false;
+        if let Some(s) = saved {
+            if let (Some(w), Some(h)) = (s.w, s.h) {
+                let _ = win.set_size(PhysicalSize::new(w, h));
+                if let (Some(x), Some(y)) = (s.x, s.y) {
+                    if position_is_visible(app, x, y, w, h) {
+                        let _ = win.set_position(PhysicalPosition::new(x, y));
+                        positioned = true;
+                    }
                 }
             }
+            if s.maximized {
+                let _ = win.maximize();
+            }
         }
-        if s.maximized {
-            let _ = win.maximize();
+        if !positioned && !saved.map(|s| s.maximized).unwrap_or(false) {
+            let _ = win.center();
         }
-    }
-    if !positioned && !saved.map(|s| s.maximized).unwrap_or(false) {
-        let _ = win.center();
-    }
 
-    // La finestra viene mostrata da `window_ready` quando la UI è pronta
-    // (evita il flash bianco); fallback temporizzato se il frontend non risponde.
-    let app2 = app.clone();
-    let l2 = label.clone();
-    std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_millis(3500));
-        if let Some(w) = app2.get_webview_window(&l2) {
-            let _ = w.show();
-        }
-    });
+        // La finestra viene mostrata da `window_ready` quando la UI è pronta
+        // (evita il flash bianco); fallback temporizzato se il frontend non risponde.
+        let app2 = app.clone();
+        let l2 = label.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(3500));
+            if let Some(w) = app2.get_webview_window(&l2) {
+                let _ = w.show();
+            }
+        });
+        win
+    };
 
     schedule_save(app);
     Ok(win)
 }
 
 pub fn restore_windows(app: &AppHandle, launched_by_autostart: bool) {
+    // mobile: una sola finestra, sempre aperta
+    #[cfg(mobile)]
+    {
+        let _ = launched_by_autostart;
+        let saved = load_saved(app).into_iter().find(|w| w.label != QUICK_LABEL);
+        let route = saved.as_ref().map(|s| s.route.clone());
+        let _ = create_window(app, Some(MAIN_LABEL.to_string()), route, saved.as_ref(), None);
+        return;
+    }
+
+    #[cfg(desktop)]
+    restore_windows_desktop(app, launched_by_autostart);
+}
+
+#[cfg(desktop)]
+fn restore_windows_desktop(app: &AppHandle, launched_by_autostart: bool) {
     let saved = load_saved(app)
         .into_iter()
         .filter(|w| w.label != QUICK_LABEL)
@@ -477,6 +554,7 @@ pub fn restore_last_active_or_main(app: &AppHandle) {
     };
     for label in [last, first].into_iter().flatten() {
         if let Some(w) = app.get_webview_window(&label) {
+            #[cfg(desktop)]
             let _ = w.unminimize();
             let _ = w.show();
             let _ = w.set_focus();
@@ -490,6 +568,10 @@ pub fn restore_last_active_or_main(app: &AppHandle) {
 // Quick Add
 // ---------------------------------------------------------------------------
 
+#[cfg(mobile)]
+pub fn create_quick_window(_app: &AppHandle) {}
+
+#[cfg(desktop)]
 pub fn create_quick_window(app: &AppHandle) {
     if app.get_webview_window(QUICK_LABEL).is_some() {
         return;
@@ -512,6 +594,7 @@ pub fn create_quick_window(app: &AppHandle) {
 }
 
 /// (finestra, set) di destinazione del Quick Add: l'ultima finestra attiva con dati assegnati.
+#[cfg(desktop)]
 fn quick_target(app: &AppHandle) -> Option<String> {
     let st = app.state::<AppState>();
     let g = st.inner.lock().unwrap();
@@ -522,6 +605,10 @@ fn quick_target(app: &AppHandle) -> Option<String> {
         .or_else(|| g.wins.iter().find_map(|w| w.ws.clone()))
 }
 
+#[cfg(mobile)]
+pub fn show_quick(_app: &AppHandle) {}
+
+#[cfg(desktop)]
 pub fn show_quick(app: &AppHandle) {
     if app.get_webview_window(QUICK_LABEL).is_none() {
         create_quick_window(app);
@@ -565,6 +652,8 @@ pub async fn close_choice(app: AppHandle, window: WebviewWindow, quit_app: bool)
     if quit_app {
         quit(&app);
     } else {
+        // si resta nella tray: il vault password si blocca
+        crate::vault::commands::lock_all(&app);
         let _ = window.destroy();
     }
 }
@@ -584,11 +673,17 @@ pub fn quit(app: &AppHandle) {
 /// bloccarsi: il comando è `async` e gli handler passano da `spawn_new_window`.
 #[tauri::command]
 pub async fn open_window(app: AppHandle, route: Option<String>, dataset: Option<String>) -> Result<(), String> {
+    if cfg!(mobile) {
+        return Err("UNSUPPORTED".into());
+    }
     create_window(&app, None, route, None, dataset).map(|_| ()).map_err(|e| e.to_string())
 }
 
 /// Crea una nuova finestra su un thread separato (sicuro da menu, tray e shortcut).
 pub fn spawn_new_window(app: &AppHandle, route: Option<String>) {
+    if cfg!(mobile) {
+        return;
+    }
     let app = app.clone();
     std::thread::spawn(move || {
         if let Err(e) = create_window(&app, None, route, None, None) {
@@ -774,8 +869,8 @@ pub fn assign_dataset(app: AppHandle, window: WebviewWindow, id: String) -> Resu
 }
 
 /// Sostituisce il layout: chiude tutte le finestre correnti (senza conferma) e ricrea quelle indicate.
-#[tauri::command]
-pub async fn replace_layout(app: AppHandle, windows: Vec<WinState>, remove_datasets: Vec<String>) -> Result<(), String> {
+#[cfg(desktop)]
+pub async fn replace_layout_desktop(app: AppHandle, windows: Vec<WinState>, remove_datasets: Vec<String>) -> Result<(), String> {
     {
         let st = app.state::<AppState>();
         st.quitting.store(true, Ordering::SeqCst); // evita che la chiusura modifichi lo stato
@@ -805,4 +900,38 @@ pub async fn replace_layout(app: AppHandle, windows: Vec<WinState>, remove_datas
         let _ = create_window(&app, Some(w.label.clone()), Some(w.route.clone()), Some(w), None);
     }
     Ok(())
+}
+
+/// Su mobile c'è una sola finestra: si aggiorna il registro e si ricarica la pagina.
+#[cfg(mobile)]
+async fn replace_layout_mobile(app: AppHandle, windows: Vec<WinState>, remove_datasets: Vec<String>) -> Result<(), String> {
+    let first = windows.into_iter().next().map(|mut w| {
+        w.label = MAIN_LABEL.to_string();
+        w
+    });
+    {
+        let st = app.state::<AppState>();
+        let mut g = st.inner.lock().unwrap();
+        g.wins = first.clone().into_iter().collect();
+        g.last_active = Some(MAIN_LABEL.to_string());
+        g.datasets.retain(|d| !remove_datasets.contains(&d.id));
+    }
+    save_now(&app);
+    save_datasets(&app);
+    for id in &remove_datasets {
+        delete_db_files(&app, id);
+    }
+    if let Some(w) = app.get_webview_window(MAIN_LABEL) {
+        let _ = w.eval("window.location.href = '/'");
+    }
+    Ok(())
+}
+
+/// Sostituisce il layout (importazione «sovrascrivi»): desktop ricrea le finestre, mobile ricarica la pagina.
+#[tauri::command]
+pub async fn replace_layout(app: AppHandle, windows: Vec<WinState>, remove_datasets: Vec<String>) -> Result<(), String> {
+    #[cfg(desktop)]
+    return replace_layout_desktop(app, windows, remove_datasets).await;
+    #[cfg(mobile)]
+    return replace_layout_mobile(app, windows, remove_datasets).await;
 }

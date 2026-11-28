@@ -103,7 +103,7 @@
 			<div class="{struck ? 'opacity-45' : ''}"><TaskMeta {task} {showList} /></div>
 		</div>
 	</div>
-	<div data-nodismiss class="absolute top-1 right-2 z-10 transition-opacity duration-100 {menuOpen ? 'opacity-100' : 'pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100'}">
+	<div data-nodismiss class="absolute top-1 right-2 z-10 max-sm:hidden transition-opacity duration-100 {menuOpen ? 'opacity-100' : 'pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100'}">
 		<TaskQuickActions {task} onmenu={(o) => (menuOpen = o)} />
 	</div>
 	{#if dropMark === 'after'}<div class="pointer-events-none absolute -bottom-px right-2 left-2 z-10 h-0.5 rounded bg-accent"></div>{/if}

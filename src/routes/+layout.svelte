@@ -1,7 +1,8 @@
 <script lang="ts">
 	import '../app.css';
 	import '@fontsource/quicksand/700.css';
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
+	import { startVault, pushConfig } from '../lib/vault.svelte';
 	import { getCurrentWindow } from '@tauri-apps/api/window';
 	import AboutDialog from '../lib/components/AboutDialog.svelte';
 	import SearchDialog from '../lib/components/SearchDialog.svelte';
@@ -40,6 +41,9 @@
 	import ImportDialog from '../lib/components/ImportDialog.svelte';
 	import { onDataChanged, openWindow, reportRoute, windowReady } from '../lib/windowing';
 	import { mIn, mOut } from '../lib/motion';
+	import MobileShell from '../lib/components/MobileShell.svelte';
+	import { isMobile } from '../lib/platform';
+	import { startSync, syncApi } from '../lib/sync.svelte';
 
 	let { children } = $props();
 	let fatal = $state('');
@@ -58,6 +62,8 @@
 			else setTourDone(true);
 		}
 		refreshWindowTitle(id);
+		// se la sincronizzazione è in uso, ogni set deve avere i trigger prima di essere modificato
+		syncApi.prepare(id).catch(() => {});
 	}
 	// cambiando vista la selezione non ha più senso
 	$effect(() => {
@@ -66,7 +72,26 @@
 		clearSelection();
 	});
 
+	// vault delle password: ascolto del blocco automatico e dell'attività (solo se abilitato nelle impostazioni)
+	$effect(() => {
+		if (nav.quick || !uiprefs.showVault) return;
+		let stop: (() => void) | undefined;
+		let dead = false;
+		untrack(() => startVault().then((f) => (dead ? f() : (stop = f))));
+		return () => {
+			dead = true;
+			stop?.();
+		};
+	});
+	$effect(() => {
+		const _ = [uiprefs.vaultIdle, uiprefs.vaultClip];
+		void _;
+		if (uiprefs.showVault && !nav.quick) untrack(() => pushConfig());
+	});
+
 	onMount(() => {
+		if (isMobile) document.documentElement.dataset.mobile = '1';
+		const stopSync = startSync();
 		initTheme();
 		initUiPrefs();
 		// task spariti (eliminati o annullati): niente selezione né pannello di dettaglio su ciò che non esiste più
@@ -180,6 +205,7 @@
 		};
 		window.addEventListener('contextmenu', ctx);
 		return () => {
+			stopSync();
 			unlisten?.();
 			unlistenClose?.();
 			stopReminders();
@@ -228,6 +254,15 @@
 {#if nav.quick}
 	<QuickBar />
 {:else}
+	{#if isMobile}
+		<MobileShell>
+			{#if store.ready}
+				{#key nav.mode}
+					<div class="h-full">{@render children()}</div>
+				{/key}
+			{/if}
+		</MobileShell>
+	{:else}
 	<div class="flex h-screen w-screen overflow-hidden bg-bg">
 		<Sidebar />
 		<!-- separatore trascinabile tra sidebar e area principale (doppio clic: larghezza predefinita) -->
@@ -253,25 +288,25 @@
 			</div>
 		</main>
 	</div>
+	{/if}
 	<SettingsDialog />
 	<FilterEditor />
 	<ListEditor />
-	<BulkImport />
-	<BulkBar />
+	{#if !isMobile}<BulkImport /><BulkBar />{/if}
 	<ConfirmDialog />
 	<GroupEditor />
 	<DataDialog />
-	<CloseDialog />
+	{#if !isMobile}<CloseDialog />{/if}
 	<AboutDialog />
 	<SearchDialog />
 	<StatsDialog />
 	<TourDialog />
-	<ShortcutsDialog />
+	{#if !isMobile}<ShortcutsDialog />{/if}
 	<TemplatesDialog />
 	<QuickCreateDialog />
 	<ImportDialog />
 	<SetPicker onchosen={openDataset} />
-	<DragGhost />
+	{#if !isMobile}<DragGhost />{/if}
 	{#if fatal}
 		<div class="fixed inset-x-0 bottom-4 mx-auto w-fit max-w-xl rounded-xl border border-p3 bg-elev px-4 py-3 text-p3 shadow-pop">{tt('Errore database')}: {fatal}</div>
 	{/if}

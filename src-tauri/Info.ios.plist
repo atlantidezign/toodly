@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- iOS 14+: senza questa voce la sincronizzazione con il PC sulla rete locale viene bloccata in silenzio -->
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>toodly si collega al tuo computer sulla rete locale per sincronizzare i task.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>toodly usa la fotocamera solo per leggere il QR di abbinamento mostrato sul tuo computer.</string>
+</dict>
+</plist>

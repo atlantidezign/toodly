@@ -7,7 +7,7 @@ This document describes how toodly is built: architecture, data model, the front
 toodly is a [Tauri v2](https://tauri.app) desktop app:
 
 - **Frontend**: SvelteKit (Svelte 5 runes, SPA via `adapter-static`, `ssr = false`), Tailwind CSS v4, bits-ui headless components, Motion One for animations. The build output (`build/`) is served by Tauri as the web content.
-- **Backend**: Rust (`src-tauri/`). It is deliberately thin: windows, data-set registry, tray, global shortcut, attachments and zip backup. It does **not** own the task data.
+- **Backend**: Rust (`src-tauri/`). It is deliberately thin: windows, data-set registry, tray, global shortcut, attachments and zip backup. It does **not** own the task data. The one exception is the password **vault** (`src-tauri/src/vault/`, section 9): its own SQLite file, opened only from Rust, because the keys and secrets must never reach the webview.
 - **Storage**: SQLite through `tauri-plugin-sql`. All queries and the schema live in the **frontend** (`src/lib/db.ts`, `schema.ts`, `store.svelte.ts`), because every data set is a separate DB file with a dynamic name and the plugin's built-in migrations require a fixed name.
 
 ```
@@ -190,6 +190,7 @@ A window gets a set when: it has a candidate (saved or requested) that exists an
 | `backup.rs` | `export_zip`, `read_backup`, `extract_attachments` |
 | `attachments.rs` | `add_attachment`, `delete_attachment_file`, `delete_task_attachments`, `open_attachment`, `open_external`, `save_text_file` |
 | `lib.rs` | `set_language` |
+| `vault/commands.rs` | `vault_status`, `vault_configure`, `vault_touch`, `vault_create`, `vault_unlock`, `vault_unlock_recovery`, `vault_lock`, `vault_change_password`, `vault_set_recovery`, `vault_list`, `vault_get`, `vault_save`, `vault_delete`, `vault_totp`, `vault_copy`, `vault_generate`, `vault_parse_otpauth`, `vault_open_url`, `vault_export_csv`, `vault_import_csv`, `vault_backup`, `vault_restore` |
 
 Window-creating commands are `async` and handlers go through `spawn_new_window` (a separate thread): creating windows from a synchronous command or the main thread can deadlock on Windows.
 
@@ -249,6 +250,10 @@ attachments/<setId>/<attachmentId>/<name>
 - `ics.ts` is pure (no Tauri) and unit-tested; `exportics.ts` handles the save dialog.
 - Tests live in `tests/` and mock `src/lib/i18n.svelte` with `vi.mock`; `vitest.config.ts` is separate from `vite.config.ts` so no SvelteKit plugin is needed.
 
+### Development plans
+
+Open work lives in one file, [plans/TODO.md](plans/TODO.md): when an item ships, what is lasting moves into the permanent docs (FEATURES, USER_GUIDE, DEVELOPER, MANUAL_TESTS, CHANGELOG) and the item is removed.
+
 ### Changelog and releases
 
 `CHANGELOG.md` (Keep a Changelog format) is the single source of release notes. While working, add items under `## [Unreleased]`. To release: rename it to `## [x.y.z] - YYYY-MM-DD` (and open a fresh *Unreleased*), bump the version in `package.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` (and the lockfiles), commit, then `git tag vx.y.z && git push --tags`. The workflow checks the tag against `package.json` and the changelog, runs `npm test`, builds the installers and creates the GitHub release with the changelog section as its text (`node scripts/release-notes.mjs x.y.z` prints it locally).
@@ -263,3 +268,79 @@ npm run tauri dev             # run the app with hot reload
 ```
 
 Known limitations: on Linux/Wayland global shortcuts may be unavailable; runtime behavior on Windows (creating windows, deleting set files) has so far been verified only with browser mocks and `cargo check` / unit tests.
+
+## 9. Password vault
+
+Design, cryptography and threat model: see *Design, cryptography and threat model* at the end of this section. Code map:
+
+| File | Role |
+|---|---|
+| `src-tauri/src/vault/crypto.rs` | Argon2id (KEK), XChaCha20-Poly1305, HKDF, key wrapping, recovery key |
+| `store.rs` | `rusqlite` store (`vault_meta`, `vault_items`; soft delete = tombstone), `backup_to` (`VACUUM INTO`) |
+| `model.rs` | payload (`entry` / `group`), `ItemHeader` (list view without secrets) |
+| `mod.rs` | `Vault` service: create / unlock / lock, items, history, TOTP |
+| `policy.rs` | master-password policy (12 characters; shorter only with `allow_weak`), file name (`vault.db`) |
+| `totp.rs`, `generator.rs`, `util.rs` | RFC 6238 TOTP, password generator, helpers |
+| `csvio.rs` | CSV import (header mapping) / export, `verify_password`, backup validation |
+| `commands.rs` | Tauri layer: `VaultState` mutex, idle watcher (5 s poll) emitting `vault-locked`, clipboard with auto-clear, all commands (`#[tauri::command(async)]` because Argon2 takes ~0.2 s) |
+| `src/lib/vault.ts` | typed `invoke` wrappers, error-code mapping, small helpers (strength, expiry, safe URL) |
+| `src-tauri/src/sync/vault.rs` | vault sync: wire types, `collect` / `apply` of encrypted rows (see §10) |
+| `src/lib/vault.svelte.ts` | UI state (status, headers), `vault-locked` and `vault-synced` listeners, activity pings (`vault_touch`), config push, phone: lock after 30 s in the background, `vaultNav` for the back button |
+| `src/lib/components/Vault*.svelte` | `VaultView` (lock screen, tree, list, drawer), `VaultEntryEditor`, `VaultGroupEditor`, `VaultSecurity`, `VaultTransfer` |
+
+Rules to keep when changing it:
+- Keys and decrypted data live only in Rust. `vault_list` returns headers only; `vault_get` returns one entry on demand. Notes and every field are rendered as plain text, never through `{@html}` or the Markdown renderer.
+- Errors are string codes (`WRONG_PASSWORD`, `VAULT_LOCKED`, `WEAK_PASSWORD:<n>`, `INVALID:<msg>`…) mapped to translations in `vaultErrorKey`.
+- Navigation: the vault is `scope=vault` (shown by `+page.svelte` when `uiprefs.showVault`); the Header hides the view switcher there. Settings keys: `toodly.showVault`, `toodly.vaultIdle`, `toodly.vaultClip` (per device, sent to Rust with `vault_configure`).
+- The app has a strict **CSP** (`tauri.conf.json`: `csp` and `devCsp`). A new external resource or inline script needs an explicit source there.
+- A master password shorter than 12 characters is refused with `WEAK_PASSWORD:12` unless the command is called with `allowWeak: true`; the UI shows a confirmation first. There is no debug/release difference, so no release checklist is needed for it.
+- Phone: `VaultView` has a compact layout (`isMobile`): icon toolbar, the detail is a full-screen sheet, the screen is protected with `setSecureScreen` while the view is mounted, TOTP can be scanned with the camera, import/export is desktop-only. Android hardening (`FLAG_SECURE` bridge `ToodlySecure`, `allowBackup=false`, icons) is applied to the generated project by `npm run android:setup` — rerun it after every `tauri android init`.
+- Tests: `cd src-tauri && cargo test --lib vault` (also `--release`); `npm test` covers the TypeScript helpers (`tests/vault.test.ts`).
+
+### Design, cryptography and threat model
+
+**Goals.** A dedicated area of toodly for logins (group, title, username, password, URL, notes, TOTP, icon, dates, expiry), opened with a master password, everything sensitive encrypted at rest, the same data on PC and phone through the LAN sync **without the sync engine ever needing the master password**. Non-goals: an Android autofill service or browser extension (copy/paste only), passkeys, sharing between users, cloud sync, favicon download (it would leak which sites you use), attachments in entries.
+*Honest note:* a home-made password manager is higher-stakes than a to-do list. Only audited RustCrypto primitives are used (no home-made cryptography), but the design has **not been reviewed by anyone**; keep the CSV export so you can always leave, and do not move critical accounts into it until you trust it.
+
+**Not a data set.** The vault is a separate store: its own file `vault.db`, opened **only by Rust** (`rusqlite`, not `tauri-plugin-sql`), never listed among the data sets, not in the backup zip, with its own lock state and master password. One vault per installation (the format carries a `vault_id`, so several would need no format change). It is a separate area (`scope=vault`), not a view mode.
+
+**Data model.** `vault_meta` (one row: `vault_id`, `format`, `kdf` JSON `{alg:"argon2id", m_kib, t, p, salt}`, `wrapped_key` + nonce, optional recovery wrap, `meta_version`, `updated_at`; the `dev` column is a legacy always-0 flag) and `vault_items` (`id`, `created_at`, `updated_at`, `deleted`, `fmt`, `nonce` 24 bytes, `ct`). Plaintext in the file: ids, timestamps, the deleted flag, sizes, KDF parameters; everything else is in the encrypted JSON payload — `kind` (`entry` / `group`), group parent, title, username, password, URL, notes (plain text, never rendered as markdown/HTML), `totp {secret_b32, algo, digits, period, issuer}`, `icon {name, color}`, expiry, `favorite`, and `history` (last N previous passwords with dates, managed only by the vault). Group names are encrypted too. Deleting sets `deleted = 1`, empties `ct` and bumps `updated_at`: that row is the tombstone and syncs like any other (no triggers on these tables).
+
+**Cryptography.**
+1. `KEK = Argon2id(master password, salt, m = 64 MiB, t = 3, p = 1)`; the parameters live in `vault_meta.kdf` so every device derives the same key (to be re-measured on the real phone). `VK` = random 32-byte vault key, stored only wrapped (`XChaCha20-Poly1305(KEK, VK)`); `enc_key = HKDF-SHA256(VK, "toodly-vault/items/v1")`, the raw VK is never used directly.
+2. Each item: `XChaCha20-Poly1305(enc_key, random 24-byte nonce, payload, AAD = vault_id | item_id | fmt)` — a ciphertext is bound to its row and vault, so swapping or replaying blobs fails to decrypt. Fresh nonce at every write.
+3. Changing the master password: new salt, new KEK, re-wrap the **same** VK (items are not re-encrypted), `meta_version`++; other devices ask for the new password at their next unlock.
+4. Recovery key: random 256-bit key shown once (Base32), wraps a second copy of VK. Without master password or recovery key the data cannot be recovered, by design.
+5. Keys and decrypted payloads live only in Rust memory while unlocked, in `zeroize`d buffers; nothing in `localStorage`, window titles, notifications or logs; the clipboard is handled in Rust (`vault_copy`), auto-cleared only if it still holds that value; TOTP is computed locally (RFC 6238, tested with the RFC vectors); the generator uses the OS CSPRNG.
+
+**WebView hardening.** Strict CSP in `tauri.conf.json`; vault fields are never rendered with `{@html}` (the app uses it for task markdown, sanitised with DOMPurify, nowhere else); no DevTools in release builds. Android: `FLAG_SECURE` on the vault screen, `allowBackup=false`, background lock after 30 s.
+
+**Threat model.** Protected against: someone copying `vault.db` or a backup; a stolen or lost phone/PC while the vault is locked; sniffing or tampering on the LAN; another LAN device without the pairing secret; swapping or replaying ciphertext between rows. Not protected against: malware or a keylogger on an unlocked device; a weak master password (Argon2id slows offline guessing, it does not prevent it); someone watching the screen; a compromised WebView if the CSP/`{@html}` rules are not kept; losing both master password and recovery key. A lost phone holds an encrypted copy protected only by the master password: a long one matters.
+
+**Decisions** (2026-11-28): the vault may sync (opt-in on both devices) and the phone can add and edit entries; the recovery key is shown at creation and skippable only after an explicit confirmation; auto-lock 5 min idle on the PC (configurable), 30 s in the background on Android; the master password is typed on every device and never leaves it, V1 has no persistent quick unlock; a master password under 12 characters needs an explicit confirmation in every build (no weak/dev mode); CSV import from Bitwarden, Chrome/Edge/Firefox and KeePass/KeePassXC, plaintext CSV export only after re-entering the master password; the vault backup is a copy of the already-encrypted file (a backup under a separate passphrase was postponed). Rejected: autofill into other apps, per-field merge (it would need the key during sync), a short PIN (offline brute-force unless attempts are limited by hardware).
+
+## 10. Mobile shell and sync
+
+*What is still open is in [plans/TODO.md](plans/TODO.md).*
+
+### Decisions (taken 2026-11-28)
+- Phone = **companion**: browse, tick, quick-add and edit the basic fields; rows travel whole, so fields the phone does not show are never lost. Mobile views: List, Kanban, Calendar (+ Today as a smart list). Minimum Android 8.0 (API 26).
+- Roles: **PC = server, phone = client** (the phone syncs only when the PC is on and reachable). Scope: **all data sets**. Conflicts: **last-writer-wins per row**. Not synced: attachments, the `toodly.*` per-device preferences (language, theme, current view…), the vault. Pairing: **pinned self-signed certificate** + one-time code (QR); HMAC over plain HTTP was discarded because Android blocks cleartext traffic.
+
+### Mobile
+- `src/lib/platform.ts` exports `isMobile` (Android/iOS user agent, or `?mobile=1` / `toodly.forceMobile`). `+layout.svelte` renders `MobileShell.svelte` instead of the sidebar + header layout: drawer sidebar, top bar, bottom navigation (List / Kanban / Calendar), the task panel full screen, a per-view toolbar (Kanban grouping, calendar range). Components hide desktop-only things with `isMobile` or the Tailwind `max-sm:` variant. The Android back button (`onBackButtonPress`) closes dialogs/menus, then the drawer, then the task panel, then returns to the List and finally exits.
+- Rust: `#[cfg(desktop)]` / `#[cfg(mobile)]` (set by `tauri-build`). On mobile there is one window, `main` (`windows.rs`); tray, menu, shortcuts, autostart and single-instance exist only on desktop (their crates are in a `cfg(not(android/ios))` dependency table). Capabilities: `default.json` (desktop) and `mobile.json`; `tauri.android.conf.json` / `tauri.ios.conf.json` give each platform its identifier and window. The barcode-scanner plugin (camera, for the pairing QR) is mobile-only.
+- Every new view or setting must say whether it is shown on mobile.
+
+### Sync (`src-tauri/src/sync/`)
+- `engine.rs` — the merge, independent of Tauri and tested on temporary SQLite. *State-based*: every synced table has `updated_at` (ISO UTC, ms), stamped by triggers on insert/update unless the writer set it; deletes leave a row in `_tombstones`. `ensure` installs columns, `_sync_meta`, `_tombstones` and triggers; `collect(since)` returns everything newer than a cursor; `apply(changes)` merges in one transaction (the `applying` flag silences the triggers, foreign keys are deferred, dangling references are cleared instead of failing). Rules: newer `updated_at` wins; a tie is broken on the row content so both sides converge; an edit after a delete resurrects the row, a delete after an edit wins; unknown columns travel and are kept. Synced tables: `lists, task_groups, tasks, notes, filters, task_deps` (`TABLES` — add a table there when the schema gains one; a new column needs nothing). Tombstones older than 90 days are dropped after a successful sync (a device away for longer must be paired again). The triggers live in the database, so they also capture the frontend's writes (tauri-plugin-sql); the schema is still owned by `src/lib/schema.ts`.
+- `net.rs` — no HTTP, no async runtime: a length-prefixed JSON frame over TLS 1.3 (`rustls`), one thread per connection. The PC generates a self-signed certificate once; clients pin its SHA-256 fingerprint (taken from the pairing code).
+- `service.rs` — persistent config (`sync.json` in the app data dir: device id, certificate, paired peers/remotes, cursors), pairing, the protocol (`hello`, `pair`, `stores`, `schema`, `sync`) and the client loop; it reaches the databases through the `Stores` trait (a temp-dir implementation in the tests, the app's data sets in `commands.rs`).
+  - *Pairing*: 128-bit one-time code, valid 5 minutes, five wrong tries cancel it; the result is a per-device token stored hashed on the PC. The pairing text is `toodly1:` + base64url JSON (addresses, port, fingerprint, code); the PC shows it as a QR (rendered in Rust, `qrcode` crate) and the phone scans it with the camera or accepts it pasted.
+  - *Sync round*: `hello` measures the clock offset (half a round trip; under 2 s ignored) and the client shifts its timestamps by it; the data-set lists are exchanged (a set that exists on one side only is created on the other, with its schema copied from the peer; deleting a set is **not** propagated); per set the client sends what is newer than its push cursor and receives what is newer than its pull cursor. Cursors overlap by 5 s (the merge is idempotent, so re-reading is harmless).
+  - *Clock that moves backwards* (hybrid logical clock): every database keeps the last stamp issued or seen (`_sync_meta.hlc`). The triggers stamp each write with `max(app stamp or now, hlc + 1 ms)` and store it as the new `hlc`, so stamps never decrease; received stamps raise `hlc` (capped at now + 1 day, so a wrong clock elsewhere cannot drag everyone forward); each sync round raises `hlc` to the cursor time, so edits made after a backward jump are stamped above the cursor and are pushed next round. Sync uses an *effective* clock `max(wall clock, hlc)` for the offset measurement (`hello` also answers with the server's), the cursors and `clock_ms`. Side effect: with a clock set back for a long time, stamps stay at the pre-jump time until the wall clock catches up (they are just slightly older than real time). Test hook: `_sync_meta.clock_shift_ms` shifts the database's `now` (used only by tests).
+  - *Three or more devices* (one PC server, several phones): besides the edit stamp, `apply_at` records in `_received(tbl,row_id,at)` *when the server received* each row or deletion (server clock, same domain as the cursors; pruned with the tombstones after 90 days). The server answers `sync` with `collect_for_pull`: rows with `updated_at > since` **or** received after `since`. So a row edited offline on phone B that reaches the PC late, with a stamp older than phone A's cursor, is still forwarded to A. Clients use plain `collect`/`apply` (they only talk to one server). Not covered: a phone relaying between two *servers* (rows received from one would be pushed back as new).
+- `vault.rs` — **vault sync** (opt-in `vault_sync` in `sync.json`, must be on at both ends; otherwise the op answers `remote_off`). Only ciphertext moves: the rows of `vault_items` (soft-deleted rows are the tombstones) and the `vault_meta` row, so the master password is not needed and a locked PC can sync. One op `vault` in the same TLS channel: the client sends its meta and the items newer than its push cursor (`__vault` in the remote's cursors); the server merges and answers with its meta and the items newer than the pull cursor. Rules: item with the later `updated_at` wins (ties: deleted, then bytes); meta with the higher `meta_version` wins (then `updated_at`), so a password change on one side reaches the other, whose next unlock needs the new password; different `vault_id` → state `conflict`, nothing is touched (the UI offers `vault_discard` to drop this device's vault and adopt the other); a device without a vault adopts the other's and ignores cursors; a newer `format` is refused. *Overwritten-version safety net*: `apply_since(…, baseline)` — `baseline` is the last exchange with that peer (the client's push cursor, or the `since` the server was given) — when an incoming row replaces a local, non-deleted row with different ciphertext **and** the local row was edited after `baseline` (a concurrent edit), the local ciphertext is copied to `vault_overwritten` (`seq`, `item_id`, `archived_at`, row bytes) in `vault.db`, still encrypted. `Vault::list_overwritten` (decrypts titles, drops entries older than 30 days), `restore_overwritten` (creates a **new** entry from it, never touches the current one) and `discard_overwritten`; commands `vault_overwritten_list|restore|discard`; UI in *Vault security*. Plain updates (no local edit since the last exchange) are not archived; `vault_discard` clears the table. After applying, `after_sync` (vault/commands.rs) drops the in-memory vault if the meta changed (forcing a new unlock) and emits `vault-synced`. 7 unit tests + 3 service tests.
+- `commands.rs` — Tauri commands (`sync_status`, `sync_set_server`, `sync_pairing_start`, `sync_pair`, `sync_now`, `sync_set_vault`, `sync_forget_*`, `sync_prepare`) and the `sync-applied` event.
+- Frontend: `src/lib/sync.svelte.ts` (API, status, automatic sync on the phone at start and when the app returns to the foreground — at most every 30 s —, reload on `sync-applied`) and `SyncSettings.svelte` (Settings → Sync). `+layout.svelte` calls `sync_prepare` whenever a data set is opened.
+- Tests: `cargo test --lib sync` (32 tests, including two devices syncing over a loopback TLS connection). Adding a column to a synced table needs no sync change (rows travel whole); adding a table does.
