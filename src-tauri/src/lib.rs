@@ -37,6 +37,31 @@ fn lang_file(app: &tauri::AppHandle) -> Option<std::path::PathBuf> {
     Some(dir.join("lang.txt"))
 }
 
+/// Interruttore «Gestore di password», salvato anche su file: la scrittura è immediata, mentre il
+/// localStorage della webview può non arrivare su disco se l'app viene chiusa.
+fn vault_visible_file(app: &tauri::AppHandle) -> Option<std::path::PathBuf> {
+    let dir = app.path().app_data_dir().ok()?;
+    std::fs::create_dir_all(&dir).ok()?;
+    Some(dir.join("vault_visible.txt"))
+}
+
+/// `None`: mai salvato.
+#[tauri::command]
+fn get_vault_visible(app: tauri::AppHandle) -> Option<bool> {
+    let s = std::fs::read_to_string(vault_visible_file(&app)?).ok()?;
+    match s.trim() {
+        "1" => Some(true),
+        "0" => Some(false),
+        _ => None,
+    }
+}
+
+#[tauri::command]
+fn set_vault_visible(app: tauri::AppHandle, visible: bool) -> Result<(), String> {
+    let p = vault_visible_file(&app).ok_or("NO_DATA_DIR")?;
+    std::fs::write(p, if visible { "1" } else { "0" }).map_err(|e| e.to_string())
+}
+
 #[cfg_attr(mobile, allow(dead_code))]
 fn saved_lang(app: &tauri::AppHandle) -> String {
     lang_file(app)
@@ -207,6 +232,8 @@ pub fn run() {
             backup::read_backup,
             backup::extract_attachments,
             set_language,
+            get_vault_visible,
+            set_vault_visible,
             attachments::add_attachment,
             attachments::delete_attachment_file,
             attachments::delete_task_attachments,

@@ -7,9 +7,13 @@ The section of the version being released is used as the text of the GitHub rele
 
 ## [Unreleased]
 
+### Fixed
+- The *Password vault* switch now stays on after closing and reopening toodly: it is also saved to a file in the app data folder, not only in the webview storage. If nothing was saved yet and a vault already exists, the *Vault password* entry is shown.
+
 ## [1.4.0] - 2026-11-28
 
 ### Added
+- Vault CSV import reads the **Created** and **Last Modified** columns (the entries keep the dates of the source file); `Favorite` and `Expires` were already read.
 - **Vault sync keeps what it overwrites**: if the same vault entry is edited on two devices between two syncs, the later edit still wins, but the replaced version (still encrypted) is kept for 30 days and can be restored as a new entry from *Vault security → Versions replaced by sync*.
 - Sync with a PC and **two or more phones**: a row edited offline on one phone that reaches the PC late is now forwarded to the other phones too (the PC remembers when it received each row, not only the edit stamp).
 - Android: the side menu's bottom buttons (Settings, Statistics…) are no longer hidden under the system Back/Home buttons (safe-area padding on the menu).

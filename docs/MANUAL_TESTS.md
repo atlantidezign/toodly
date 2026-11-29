@@ -73,6 +73,7 @@ Backend:
 - [ ] An old `vault-dev.db` (from before this change) is picked up as the vault with its short password.
 
 Setup and lock screen:
+- [ ] Installed app: switch *Password vault* on, quit immediately (tray → Quit), reopen: *Vault password* is in the sidebar. Switch it off, quit, reopen: it stays hidden.
 - [ ] Settings → *Password vault*: the switch shows *Vault password* in the sidebar; the lock-timeout and clipboard selects appear. Switching it off while unlocked locks the vault and leaves the vault view.
 - [ ] First use: create the vault (strength bar, mismatch message, minimum length); with *recovery key* ticked a dialog shows the key once and *Continue* stays disabled until the box is ticked.
 - [ ] Wrong password → *Wrong password* and the field clears. Unlock with the recovery key (and a wrong key). Several windows open: unlocking in one is reflected after a refresh/lock event in the others.

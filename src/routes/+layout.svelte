@@ -3,6 +3,7 @@
 	import '@fontsource/quicksand/700.css';
 	import { onMount, untrack } from 'svelte';
 	import { startVault, pushConfig } from '../lib/vault.svelte';
+	import { vaultApi } from '../lib/vault';
 	import { getCurrentWindow } from '@tauri-apps/api/window';
 	import AboutDialog from '../lib/components/AboutDialog.svelte';
 	import SearchDialog from '../lib/components/SearchDialog.svelte';
@@ -29,7 +30,7 @@
 	import { nav, ui, toast, go } from '../lib/nav.svelte';
 	import { initTheme } from '../lib/theme.svelte';
 	import { startAutoBackup } from '../lib/autobackup.svelte';
-	import { initUiPrefs, uiprefs, setTourDone } from '../lib/uiprefs.svelte';
+	import { initUiPrefs, uiprefs, setTourDone, restoreVaultVisibility } from '../lib/uiprefs.svelte';
 	import { startReminders } from '../lib/reminders.svelte';
 	import { startBadge } from '../lib/badge.svelte';
 	import { selection, clearSelection, selectAll } from '../lib/selection.svelte';
@@ -94,6 +95,7 @@
 		const stopSync = startSync();
 		initTheme();
 		initUiPrefs();
+		if (!nav.quick) void restoreVaultVisibility(async () => (await vaultApi.status()).exists);
 		// task spariti (eliminati o annullati): niente selezione né pannello di dettaglio su ciò che non esiste più
 		onTasksRemoved((ids) => {
 			if (ui.selectedTaskId && ids.includes(ui.selectedTaskId)) ui.selectedTaskId = null;

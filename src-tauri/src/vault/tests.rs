@@ -436,6 +436,27 @@ mod csv_tests {
     }
 
     #[test]
+    fn import_keeps_favorite_and_the_dates_of_the_file() {
+        let mut v = fresh(PW);
+        let csv = "\"Group\",\"Title\",\"Username\",\"Password\",\"URL\",\"Notes\",\"TOTP\",\"Icon\",\"Last Modified\",\"Created\",\"Favorite\"\n\
+                   \"Banche\",\"Una\",\"u\",\"p\",\"\",\"\",\"\",\"\",\"2025-03-04 10:20:30\",\"01/02/2024\",\"1\"\n\
+                   \"\",\"Due\",\"u\",\"p2\",\"\",\"\",\"\",\"\",\"data sbagliata\",\"2099-01-01\",\"no\"\n";
+        let r = v.import_csv(csv, T0).unwrap();
+        assert_eq!(r.imported, 2);
+        let heads = v.list_headers().unwrap();
+        let una = heads.iter().find(|h| h.title == "Una").unwrap();
+        assert!(una.favorite);
+        let it = v.get_item(&una.id).unwrap();
+        assert_eq!(it.updated_at, "2025-03-04T10:20:30.000Z");
+        assert_eq!(it.created_at, "2024-02-01T12:00:00.000Z");
+        let due = heads.iter().find(|h| h.title == "Due").unwrap();
+        assert!(!due.favorite);
+        let it = v.get_item(&due.id).unwrap();
+        assert_eq!(it.updated_at, T0, "data non valida o nel futuro: si usa quella dell'importazione");
+        assert_eq!(it.created_at, T0);
+    }
+
+    #[test]
     fn import_creates_groups_and_skips_duplicates() {
         let mut v = fresh(PW);
         let csv = "folder,name,login_username,login_password,login_uri\nA/B,uno,u,p,x\nA/B,uno,u,p,x\nA,due,u,p,x\n,,,,\n";

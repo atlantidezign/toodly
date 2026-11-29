@@ -6,7 +6,7 @@
 
 use super::error::{Result, VaultError};
 use super::model::{EntryData, GroupData, Item, Payload, Totp};
-use super::{crypto, load_all, totp, Vault};
+use super::{crypto, load_all, totp, write_item, Vault};
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -19,6 +19,9 @@ pub struct ParsedRow {
     pub entry: EntryData,
     /// Il segreto TOTP della riga non era valido e non è stato importato.
     pub totp_ignored: bool,
+    /// Data di creazione e di ultima modifica lette dal file (ISO UTC), se presenti e valide.
+    pub created: Option<String>,
+    pub modified: Option<String>,
 }
 
 #[derive(Serialize, Debug, Default, PartialEq)]
@@ -43,6 +46,8 @@ enum Col {
     Folder,
     Favorite,
     Expires,
+    Created,
+    Modified,
 }
 
 fn col_for(header: &str) -> Option<Col> {
@@ -57,7 +62,27 @@ fn col_for(header: &str) -> Option<Col> {
         "folder" | "group" | "grouping" | "group path" | "category" | "path" => Col::Folder,
         "favorite" | "favourite" => Col::Favorite,
         "expires" | "expiration" | "expiry" | "expiry time" | "expires at" | "expiration date" => Col::Expires,
+        "created" | "created at" | "creation date" | "date created" | "created date" | "created time" => Col::Created,
+        "last modified" | "modified" | "modified at" | "last modified date" | "last modification" | "date modified" | "updated" | "updated at" | "last updated" | "last modified time" | "revision date" => Col::Modified,
         _ => return None,
+    })
+}
+
+/// Data (e ora, se c'è) in vari formati → ISO UTC con millisecondi: `2026-01-31`, `2026-01-31 10:20[:30]`,
+/// `2026-01-31T10:20:30Z`, `31/01/2026 [10:20[:30]]`. Senza ora si usa mezzogiorno UTC (evita scarti di giorno).
+fn normalize_datetime(s: &str) -> Option<String> {
+    let s = s.trim();
+    let (date_part, rest) = match s.find(['T', ' ']) {
+        Some(i) => (&s[..i], s[i + 1..].trim()),
+        None => (s, ""),
+    };
+    let date = normalize_date(date_part)?;
+    let clock: String = rest.chars().take_while(|c| c.is_ascii_digit() || *c == ':').collect();
+    let mut it = clock.split(':').map(|x| x.parse::<u32>().ok());
+    let (h, m, sec) = (it.next().flatten(), it.next().flatten(), it.next().flatten().unwrap_or(0));
+    Some(match (h, m) {
+        (Some(h), Some(m)) if h < 24 && m < 60 && sec < 60 => format!("{date}T{h:02}:{m:02}:{sec:02}.000Z"),
+        _ => format!("{date}T12:00:00.000Z"),
     })
 }
 
@@ -167,7 +192,7 @@ pub fn parse_csv(text: &str) -> Result<Vec<ParsedRow>> {
             favorite: truthy(&get(Col::Favorite)),
             history: Vec::new(),
         };
-        rows.push(ParsedRow { folder: split_folder(&get(Col::Folder)), entry, totp_ignored });
+        rows.push(ParsedRow { folder: split_folder(&get(Col::Folder)), entry, totp_ignored, created: normalize_datetime(&get(Col::Created)), modified: normalize_datetime(&get(Col::Modified)) });
     }
     Ok(rows)
 }
@@ -325,7 +350,15 @@ impl Vault {
                 parent = Some(id);
             }
             e.group_id = parent;
-            self.save_item(None, Payload::Entry(e), now)?;
+            // date del file di origine, se ci sono (mai nel futuro; la creazione non dopo la modifica)
+            let modified = row.modified.clone().filter(|m| m.as_str() <= now).unwrap_or_else(|| now.to_string());
+            let created = row.created.clone().filter(|c| c.as_str() <= now).map(|c| if c > modified { modified.clone() } else { c });
+            let mut item = self.save_item(None, Payload::Entry(e), &modified)?;
+            if let Some(c) = created {
+                item.created_at = c;
+                let u = self.unlocked.as_ref().ok_or(VaultError::Locked)?;
+                write_item(&self.store, u, &item)?;
+            }
             report.imported += 1;
         }
         Ok(report)

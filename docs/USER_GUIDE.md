@@ -491,7 +491,7 @@ toodly can keep your passwords too, encrypted on your computer. Nothing is sent 
 Change the master password (the current one is required) or generate a new recovery key.
 
 ### Import, export and backup (arrows icon)
-- **Import CSV** from Bitwarden, Chrome/Edge, Firefox, KeePass or KeePassXC. Entries already in the vault are skipped. The CSV holds your passwords in clear text: delete it afterwards, also from the recycle bin.
+- **Import CSV** from Bitwarden, Chrome/Edge, Firefox, KeePass or KeePassXC. Entries already in the vault are skipped. Columns are recognised by their header name: `Group` (levels separated by `/`), `Title`, `Username`, `Password`, `URL`, `Notes`, `TOTP` (base32 secret or `otpauth://` URI), `Favorite` (`1`, `true`, `yes`, `y` or `si` = favourite; empty or anything else = not), `Expires` (password expiry), and `Created` / `Last Modified` (`2026-01-31`, `2026-01-31 10:20:30` or `31/01/2026`; invalid or future dates fall back to the import time). Other columns (for example `Icon`) are ignored. The CSV holds your passwords in clear text: delete it afterwards, also from the recycle bin.
 - **Export CSV** is meant for moving to another manager and writes passwords in clear text; it asks for the master password again.
 - **Save a copy / Restore** handle an encrypted file you can keep anywhere. Restoring replaces the vault and then needs the master password that copy had. The normal backup (*Export all…*) does not contain the vault, and *Delete all data* does not erase it: back it up on its own.
 

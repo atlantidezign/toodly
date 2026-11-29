@@ -1,4 +1,5 @@
 /** Preferenze di interfaccia salvate in localStorage (prefisso `toodly.`: finiscono anche nei backup). */
+import { invoke } from '@tauri-apps/api/core';
 const KEY_NUMBERS = 'toodly.showNumbers';
 const KEY_BADGE = 'toodly.badge';
 const KEY_PROMPT_DONE = 'toodly.promptDone';
@@ -13,6 +14,7 @@ const KEY_SECTIONS = 'toodly.drawerClosed';
 const KEY_VAULT = 'toodly.showVault';
 const KEY_VAULT_IDLE = 'toodly.vaultIdle';
 const KEY_VAULT_CLIP = 'toodly.vaultClip';
+let vaultChanges = 0;
 
 export const uiprefs = $state<{ showBadge: boolean; promptDone: boolean; showNumbers: boolean; showEconomy: boolean; showVault: boolean; vaultIdle: number; vaultClip: number; economyOff: string[]; remindersEnabled: boolean; allDayTime: string; tourDone: boolean; closedSections: string[]; density: 'compact' | 'normal' | 'comfy'; textScale: number }>({
 	showBadge: true,
@@ -92,6 +94,23 @@ export function initUiPrefs() {
 	});
 }
 
+/**
+ * All'avvio: la scelta salvata su file prevale sul localStorage. Se non c'è ancora, si migra quella
+ * del localStorage; se manca anche quella ma un vault esiste già, lo si mostra.
+ */
+export async function restoreVaultVisibility(vaultExists: () => Promise<boolean>) {
+	const before = vaultChanges;
+	const saved = await invoke<boolean | null>('get_vault_visible').catch(() => null);
+	let v: boolean | null = typeof saved === 'boolean' ? saved : null;
+	if (v === null) {
+		const local = get(KEY_VAULT);
+		if (local !== null) v = local === '1';
+		else if (await vaultExists().catch(() => false)) v = true;
+	}
+	// se nel frattempo l'interruttore è stato usato, vale la scelta appena fatta
+	if (v !== null && before === vaultChanges) setShowVault(v);
+}
+
 /** Cerchietto con i task scaduti o di oggi sull'icona nella barra delle applicazioni. */
 export function setShowBadge(v: boolean) {
 	uiprefs.showBadge = v;
@@ -111,8 +130,10 @@ export function setShowEconomy(v: boolean) {
 	put(KEY_ECONOMY, v ? '1' : '0');
 }
 export function setShowVault(v: boolean) {
+	vaultChanges++;
 	uiprefs.showVault = v;
 	put(KEY_VAULT, v ? '1' : '0');
+	invoke('set_vault_visible', { visible: v }).catch((e) => console.error(e));
 }
 export function setVaultIdle(v: number) {
 	uiprefs.vaultIdle = v;

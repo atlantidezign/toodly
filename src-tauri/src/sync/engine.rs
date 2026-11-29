@@ -764,7 +764,7 @@ mod tests {
     fn late_row_from_a_third_device_reaches_the_first_one() {
         // `s` è il server (il PC); a e c sono due telefoni. c lavora offline con un timbro vecchio e arriva dopo che
         // a ha già preso tutto: a deve riceverla lo stesso.
-        let (mut s, mut c) = (db(), db());
+        let (mut s, c) = (db(), db());
         s.execute("INSERT INTO tasks(id,title) VALUES('t1','uno')", []).unwrap();
         c.execute("INSERT INTO tasks(id,title) VALUES('t2','offline')", []).unwrap();
         sleep();
@@ -782,7 +782,7 @@ mod tests {
         // una cancellazione tardiva funziona allo stesso modo
         s.execute("DELETE FROM tasks WHERE id='t1'", []).unwrap();
         sleep();
-        let mut d = db();
+        let d = db();
         d.execute("INSERT INTO tasks(id,title) VALUES('t1','uno')", []).unwrap();
         d.execute("DELETE FROM tasks WHERE id='t1'", []).unwrap();
         sleep();
