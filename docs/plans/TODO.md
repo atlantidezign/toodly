@@ -14,7 +14,7 @@ Nothing below the emulator has been run on all devices. Check: Wi-Fi sync with t
 - An APK job in `.github/workflows/release.yml` (needs the signing keystore as repository secrets).
 
 ## 3. Vault (in order)
-1. **Password health report**: weak, reused, old, expired; entirely local, no online breach lookup.
+1. **Password check, what is left**: flag passwords not changed for a long time (reused, weak and predictable ones shipped).
 2. **Common-password check** on the master password (embedded list of the most common ones; a warning like the length check) and **passphrase generator** (embedded IT and EN word lists).
 3. **Vault copy inside the zip backup** (optional, still encrypted). Restoring into an existing vault needs merge rules: reuse the sync rules.
 4. **iOS counterparts** of the secure screen and backup exclusion (with the first iOS build).

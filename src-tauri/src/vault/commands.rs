@@ -296,6 +296,11 @@ pub fn vault_list(app: AppHandle, state: State<'_, VaultState>) -> std::result::
 }
 
 #[tauri::command(async)]
+pub fn vault_audit(app: AppHandle, state: State<'_, VaultState>) -> std::result::Result<Vec<super::audit::Finding>, String> {
+    with_vault(&app, &state, |v| v.audit())
+}
+
+#[tauri::command(async)]
 pub fn vault_get(app: AppHandle, state: State<'_, VaultState>, id: String) -> std::result::Result<Item, String> {
     with_vault(&app, &state, |v| v.get_item(&id))
 }

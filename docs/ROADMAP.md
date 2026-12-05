@@ -15,6 +15,7 @@ Open work: [plans/TODO.md](plans/TODO.md); design of the vault in [DEVELOPER.md 
 - [x] Vault V1.2: Tauri commands, global state, auto-lock, Rust-side clipboard, strict CSP (**test the CSP by hand**, see MANUAL_TESTS.md).
 - [x] Vault V1.3: vault UI (lock screen, folder tree, list, detail drawer, editor, generator, TOTP ring), Settings flag and timeouts, i18n IT/EN. **Try it in the real app** (MANUAL_TESTS.md → Vault).
 - [x] Vault V1.4: CSV import/export (Bitwarden, Chrome, Firefox, KeePass), vault backup/restore, docs. Postponed: a vault copy inside the zip backup, "remember on this PC" unlock, passphrase generator.
+- [x] Vault list in columns (sorting, quick copy, remembered folding) and local password check (reused, weak, predictable) — **try it in the real app** (MANUAL_TESTS.md → Vault).
 - [x] Android phase 0: `cfg(desktop)` gating, `mobile_entry_point`, capabilities split, `tauri.android.conf.json`. Desktop build and tests pass; **the Android target was never compiled**.
 - [x] Android toolchain set up; the app builds and runs in the emulator (see [BUILDING.md](BUILDING.md)). Still to do: a real phone, Wi-Fi sync with the PC, the QR camera scan — [MANUAL_TESTS.md](MANUAL_TESTS.md) *Mobile layout* and *Sync*.
 - [ ] iOS: never built (needs a Mac); same code as Android, see BUILDING.md.

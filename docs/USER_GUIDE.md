@@ -480,12 +480,18 @@ toodly can keep your passwords too, encrypted on your computer. Nothing is sent 
 3. The master password is never saved and never leaves this computer.
 
 ### Using it
-- **New entry** (or *+* on a group's row): title, username, password (*Generate* opens the generator), address, TOTP secret, expiry date, group, icon and notes.
-- Click an entry to open its panel on the right: the eye shows the password, the copy buttons put a value in the clipboard (it is cleared after the time set in Settings), the arrow opens the address in your browser.
+- **New entry** (or *+* on a group's row): title, username, password (*Generate* opens the generator), URL, TOTP secret, expiry date, group, icon and notes.
+- Click an entry to open its panel on the right: the eye shows the password, the copy buttons put a value in the clipboard (it is cleared after the time set in Settings), the arrow opens the URL in your browser.
 - **Two-factor codes**: paste the secret (or the `otpauth://` link) the website shows when you enable two-factor authentication; the 6-digit code and its countdown appear in the panel.
 - **Expiry**: entries expired or expiring within two weeks get a red or amber badge.
-- **Groups**: *New group*; hover a group to add an entry or sub-group inside it, rename or delete it (its contents move up, they are not deleted). Search looks at title, username and address.
+- **Groups**: *New group*; hover a group to add an entry or sub-group inside it, rename or delete it (its contents move up, they are not deleted). Search looks at title, username and URL.
 - **Lock** with the button at the top right; it also locks by itself after the idle time and when the app is left running only in the tray.
+
+### The list
+On the desktop each entry is one row: title, user name, URL, date of the last change and, in *Favourites* and search results, group. Click a column heading to sort by it (click again to reverse); inside the tree the order applies within each group. Pointing at a row shows buttons to copy the user name or the password and to open the URL. Groups and *Favourites* can be collapsed (or all at once from the toolbar), and what is closed stays closed.
+
+### Password check
+Icons next to a title are suggestions, never obligations: **red** the same password is used elsewhere; **orange** it is short or easy to guess; **blue** it is predictable, because it contains the name of the site or is built like other passwords (`site123abc`, a long common beginning or end, one or two characters of difference). *Password check* in the toolbar lists the flagged entries; the entry panel explains each warning, links the related entries and offers *Ignore for this entry* (remembered on this device until that password changes or a new kind of problem appears). The check runs on your device and does not look up leaked-password databases.
 
 ### Security (key icon)
 Change the master password (the current one is required) or generate a new recovery key.
@@ -518,7 +524,7 @@ If the PC address shown does not work (several network cards, VPN), type the rig
 All data sets (tasks, lists, groups, notes, filters, dependencies). If the same item is edited on both sides, the **last edit wins**; a deletion beats an older edit, and a newer edit beats an older deletion. A data set created on one side appears on the other; deleting a set is not copied. Not synced: attachments and the settings of each device (language, theme, view…). The password vault is synced only if you ask for it (next section).
 
 ### The password vault on the phone
-Turn on **Settings → Sync → Sync the password vault too** on **both** devices. After the next sync the phone shows *Vault password* in its menu. Only encrypted data travels; the **master password is never sent** — you type it on the phone the first time (and each time the vault locks). Entries added or edited on either side reach the other; changing the master password on one device makes the other ask for the new one. The phone can search, copy passwords and codes, show the two-factor code, add and edit entries (with the camera to scan a TOTP QR code); import/export and the encrypted backup stay on the PC. The vault screen blocks screenshots and the recent-apps preview, and the vault locks when you leave the app for more than 30 seconds. A lost phone holds an encrypted copy protected only by your master password: use a long one.
+Turn on **Settings → Sync → Sync the password vault too** on **both** devices. After the next sync the phone shows *Vault password* in its menu. Only encrypted data travels; the **master password is never sent** — you type it on the phone the first time (and each time the vault locks). Entries added or edited on either side reach the other; changing the master password on one device makes the other ask for the new one. The phone can search, copy passwords and codes, show the two-factor code, add and edit entries (with the camera to scan a TOTP QR code); import/export and the encrypted backup stay on the PC. The password check is there too (shield button); ignored warnings are remembered separately on each device. The vault screen blocks screenshots and the recent-apps preview, and the vault locks when you leave the app for more than 30 seconds. A lost phone holds an encrypted copy protected only by your master password: use a long one.
 If you edited the *same* entry on both devices between two syncs, the later edit wins; the replaced version is not lost: it stays for 30 days under **Vault security → Versions replaced by sync**, where you can restore it as a new entry or delete it.
 If the two devices already have *different* vaults they cannot be merged: Settings → Sync asks which one to keep.
 

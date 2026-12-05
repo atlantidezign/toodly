@@ -253,6 +253,7 @@ pub fn run() {
             vault::commands::vault_set_recovery,
             vault::commands::vault_list,
             vault::commands::vault_get,
+            vault::commands::vault_audit,
             vault::commands::vault_save,
             vault::commands::vault_delete,
             vault::commands::vault_overwritten_list,

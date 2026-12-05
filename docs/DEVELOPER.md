@@ -279,23 +279,24 @@ Design, cryptography and threat model: see *Design, cryptography and threat mode
 | `store.rs` | `rusqlite` store (`vault_meta`, `vault_items`; soft delete = tombstone), `backup_to` (`VACUUM INTO`) |
 | `model.rs` | payload (`entry` / `group`), `ItemHeader` (list view without secrets) |
 | `mod.rs` | `Vault` service: create / unlock / lock, items, history, TOTP |
+| `audit.rs` | password check: weak, reused, site name inside, same pattern (`vault_audit` returns ids and flags only); UI logic in `src/lib/vaultview.ts` / `vaultprefs.svelte.ts` |
 | `policy.rs` | master-password policy (12 characters; shorter only with `allow_weak`), file name (`vault.db`) |
 | `totp.rs`, `generator.rs`, `util.rs` | RFC 6238 TOTP, password generator, helpers |
 | `csvio.rs` | CSV import (header mapping) / export, `verify_password`, backup validation |
 | `commands.rs` | Tauri layer: `VaultState` mutex, idle watcher (5 s poll) emitting `vault-locked`, clipboard with auto-clear, all commands (`#[tauri::command(async)]` because Argon2 takes ~0.2 s) |
 | `src/lib/vault.ts` | typed `invoke` wrappers, error-code mapping, small helpers (strength, expiry, safe URL) |
 | `src-tauri/src/sync/vault.rs` | vault sync: wire types, `collect` / `apply` of encrypted rows (see §10) |
-| `src/lib/vault.svelte.ts` | UI state (status, headers), `vault-locked` and `vault-synced` listeners, activity pings (`vault_touch`), config push, phone: lock after 30 s in the background, `vaultNav` for the back button |
+| `src/lib/vault.svelte.ts` | UI state (status, headers, password-check findings), `vault-locked` and `vault-synced` listeners, activity pings (`vault_touch`), config push, phone: lock after 30 s in the background, `vaultNav` for the back button |
 | `src/lib/components/Vault*.svelte` | `VaultView` (lock screen, tree, list, drawer), `VaultEntryEditor`, `VaultGroupEditor`, `VaultSecurity`, `VaultTransfer` |
 
 Rules to keep when changing it:
 - Keys and decrypted data live only in Rust. `vault_list` returns headers only; `vault_get` returns one entry on demand. Notes and every field are rendered as plain text, never through `{@html}` or the Markdown renderer.
 - Errors are string codes (`WRONG_PASSWORD`, `VAULT_LOCKED`, `WEAK_PASSWORD:<n>`, `INVALID:<msg>`…) mapped to translations in `vaultErrorKey`.
-- Navigation: the vault is `scope=vault` (shown by `+page.svelte` when `uiprefs.showVault`); the Header hides the view switcher there. Settings keys: `toodly.showVault`, `toodly.vaultIdle`, `toodly.vaultClip` (per device, sent to Rust with `vault_configure`).
+- Navigation: the vault is `scope=vault` (shown by `+page.svelte` when `uiprefs.showVault`); the Header hides the view switcher there. Settings keys: `toodly.showVault`, `toodly.vaultIdle`, `toodly.vaultClip` (per device, sent to Rust with `vault_configure`); list state in `toodly.vaultClosed`, `toodly.vaultSort`, `toodly.vaultIgnored` (ids only, never secrets).
 - The app has a strict **CSP** (`tauri.conf.json`: `csp` and `devCsp`). A new external resource or inline script needs an explicit source there.
 - A master password shorter than 12 characters is refused with `WEAK_PASSWORD:12` unless the command is called with `allowWeak: true`; the UI shows a confirmation first. There is no debug/release difference, so no release checklist is needed for it.
 - Phone: `VaultView` has a compact layout (`isMobile`): icon toolbar, the detail is a full-screen sheet, the screen is protected with `setSecureScreen` while the view is mounted, TOTP can be scanned with the camera, import/export is desktop-only. Android hardening (`FLAG_SECURE` bridge `ToodlySecure`, `allowBackup=false`, icons) is applied to the generated project by `npm run android:setup` — rerun it after every `tauri android init`.
-- Tests: `cd src-tauri && cargo test --lib vault` (also `--release`); `npm test` covers the TypeScript helpers (`tests/vault.test.ts`).
+- Tests: `cd src-tauri && cargo test --lib vault` (also `--release`); `npm test` covers the TypeScript helpers (`tests/vault.test.ts`, `tests/vaultview.test.ts`).
 
 ### Design, cryptography and threat model
 

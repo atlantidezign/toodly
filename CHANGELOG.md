@@ -7,6 +7,16 @@ The section of the version being released is used as the text of the GitHub rele
 
 ## [Unreleased]
 
+### Added
+- Password vault: **Password check**. It flags *reused* (red), *weak* (orange) and *predictable* (blue: the password contains the site name or is built like other ones, e.g. `site123abc`) passwords with icons in the list, a view of the flagged entries and an explanation in the entry panel. It runs in Rust on the device. Warnings are only suggestions: they can be ignored per entry and return if the password changes.
+- Password vault (desktop): **quick copy** of user name and password and *open URL* on each row, **sortable columns**, and *Collapse all* / *Expand all* buttons.
+- Password vault: *Favourites* can be collapsed like a group; what is closed and the sort order are remembered on each device.
+
+### Changed
+- Password vault (desktop): the list shows one row per entry with aligned columns (title, user name, URL, modified, group). The phone keeps the two-line layout.
+- Password vault: *Address* is now called **URL**; in the entry panel it sits under the password and is listed even when empty.
+- Password vault: group names use the accent colour and the *Favourites* label the colour of the stars.
+
 ### Fixed
 - The *Password vault* switch now stays on after closing and reopening toodly: it is also saved to a file in the app data folder, not only in the webview storage. If nothing was saved yet and a vault already exists, the *Vault password* entry is shown.
 

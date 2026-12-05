@@ -68,9 +68,16 @@ Run `npm run tauri dev` and, after that, a release build (`npm run tauri build`)
 ## Vault
 
 Backend:
-- [ ] `cd src-tauri && cargo test --lib vault` passes (67 tests); also `cargo test --lib vault --release` (the dev-only tests are skipped).
+- [ ] `cd src-tauri && cargo test --lib vault` passes (82 tests); also `cargo test --lib vault --release` (the dev-only tests are skipped).
 - [ ] A master password shorter than 12 characters (when creating the vault and when changing it) shows the *Weak password* warning; *Cancel* keeps the form, *Use anyway* creates/changes it and the short password then unlocks. An empty one cannot be submitted.
 - [ ] An old `vault-dev.db` (from before this change) is picked up as the vault with its short password.
+
+List and password check:
+- [ ] Sort by each column heading (both directions); close some groups and *Favourites*, leave the vault, restart toodly: same state.
+- [ ] Row buttons copy user name / password and open the URL without opening the panel.
+- [ ] Two entries with the same password (red), a short one (orange), `site123abc` on two different sites (blue); *Ignore* hides the icons, changing that password brings them back.
+- [ ] *Collapse all* / *Expand all* include *Favourites*; the panel lists the URL under the password (— when empty).
+- [ ] Phone: the shield button shows the flagged entries; rows show the icons.
 
 Setup and lock screen:
 - [ ] Installed app: switch *Password vault* on, quit immediately (tray → Quit), reopen: *Vault password* is in the sidebar. Switch it off, quit, reopen: it stays hidden.
@@ -83,7 +90,7 @@ Entries:
 - [ ] New entry (all fields, icon and colour, expiry, group), edit, delete (confirmation), favourite (appears in *Favorites*). Generator: length, classes, ambiguous characters; regenerate.
 - [ ] TOTP: paste a base32 secret and an `otpauth://` link (algorithm/digits/period kept); the code matches an authenticator app and the ring counts down and refreshes at the period boundary. An invalid secret shows an error on save.
 - [ ] Password change records the old one under *Previous passwords* (max 10). Expiry badges: past (red), within 14 days (amber), none otherwise.
-- [ ] Groups: create, nest, rename, delete (contents move up), cannot move a group into itself or a descendant. Search by title, username and address.
+- [ ] Groups: create, nest, rename, delete (contents move up), cannot move a group into itself or a descendant. Search by title, username and URL.
 - [ ] Copy password/username/TOTP/notes: toast, paste works, the clipboard is cleared after the configured time **only** if you did not copy something else meanwhile. *Open in browser* opens http/https only.
 - [ ] The notes show `<b>x</b>` and Markdown literally (no rendering).
 

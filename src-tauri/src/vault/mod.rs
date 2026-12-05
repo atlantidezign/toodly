@@ -9,6 +9,7 @@
 // TODO: togliere quando i comandi Tauri usano tutto il modulo.
 #![allow(dead_code)]
 
+pub mod audit;
 pub mod commands;
 pub mod crypto;
 pub mod csvio;
@@ -237,6 +238,26 @@ impl Vault {
         let mut v: Vec<ItemHeader> = load_all(&self.store, u)?.iter().map(Item::header).collect();
         v.sort_by(|a, b| (a.kind != "group", a.title.to_lowercase(), &a.id).cmp(&(b.kind != "group", b.title.to_lowercase(), &b.id)));
         Ok(v)
+    }
+
+    /// Segnalazioni sulle password (deboli, riusate, prevedibili): nessun segreto esce da qui.
+    pub fn audit(&self) -> Result<Vec<audit::Finding>> {
+        let u = self.unlocked.as_ref().ok_or(VaultError::Locked)?;
+        let items = load_all(&self.store, u)?;
+        let subjects: Vec<audit::Subject> = items
+            .iter()
+            .filter_map(|i| match &i.payload {
+                Payload::Entry(e) => Some(audit::Subject {
+                    id: &i.id,
+                    title: &e.title,
+                    url: &e.url,
+                    password: &e.password,
+                    since: e.history.first().map_or(i.created_at.as_str(), |h| h.changed_at.as_str()),
+                }),
+                Payload::Group(_) => None,
+            })
+            .collect();
+        Ok(audit::audit(&subjects))
     }
 
     /// Voce completa (con segreti), a richiesta.

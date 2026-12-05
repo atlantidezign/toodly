@@ -1,14 +1,15 @@
 /** Stato del vault lato interfaccia: stato di blocco ed elenco (solo intestazioni, mai segreti). */
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
-import { vaultApi, vaultErrorKey, type VaultHeader, type VaultStatus } from './vault';
+import { vaultApi, vaultErrorKey, type VaultAuditFinding, type VaultHeader, type VaultStatus } from './vault';
 import { uiprefs } from './uiprefs.svelte';
 import { showToast } from './nav.svelte';
 import { t } from './i18n.svelte';
 import { isMobile } from './platform';
 
-export const vault = $state<{ status: VaultStatus | null; headers: VaultHeader[]; loading: boolean }>({
+export const vault = $state<{ status: VaultStatus | null; headers: VaultHeader[]; audit: VaultAuditFinding[]; loading: boolean }>({
 	status: null,
 	headers: [],
+	audit: [],
 	loading: false
 });
 
@@ -26,7 +27,10 @@ export function toastVaultError(e: unknown) {
 export async function refreshStatus() {
 	try {
 		vault.status = await vaultApi.status();
-		if (!vault.status.unlocked) vault.headers = [];
+		if (!vault.status.unlocked) {
+			vault.headers = [];
+			vault.audit = [];
+		}
 	} catch (e) {
 		console.error(e);
 	}
@@ -36,13 +40,28 @@ export async function reloadHeaders() {
 	vault.loading = true;
 	try {
 		vault.headers = await vaultApi.list();
+		void reloadAudit();
 	} catch (e) {
 		// bloccato nel frattempo (timeout o altra finestra): si torna alla schermata di sblocco
 		vault.headers = [];
+		vault.audit = [];
 		await refreshStatus();
 		if (vault.status?.unlocked) toastVaultError(e);
 	} finally {
 		vault.loading = false;
+	}
+}
+
+/** Controllo delle password: arriva dopo l'elenco, e se fallisce l'elenco resta usabile. */
+let auditRun = 0;
+async function reloadAudit() {
+	const run = ++auditRun;
+	try {
+		const found = await vaultApi.audit();
+		if (run === auditRun && vault.headers.length) vault.audit = found;
+	} catch (e) {
+		if (run === auditRun) vault.audit = [];
+		console.error(e);
 	}
 }
 
@@ -80,6 +99,7 @@ export async function startVault(): Promise<() => void> {
 	try {
 		un = await listen('vault-locked', () => {
 			vault.headers = [];
+			vault.audit = [];
 			if (vault.status) vault.status.unlocked = false;
 			refreshStatus();
 		});

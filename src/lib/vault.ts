@@ -68,6 +68,16 @@ export interface GenOptions {
 	symbols: boolean;
 	exclude_ambiguous: boolean;
 }
+/** Segnalazione sulle password di una voce (calcolata in Rust: nessun segreto). */
+export interface VaultAuditFinding {
+	id: string;
+	weak: boolean;
+	reused: string[];
+	site: boolean;
+	similar: string[];
+	since: string;
+}
+
 export type CopyField = 'password' | 'username' | 'url' | 'notes' | 'totp';
 
 export interface ImportReport {
@@ -92,6 +102,7 @@ export const vaultApi = {
 	setRecovery: () => invoke<string>('vault_set_recovery'),
 	list: () => invoke<VaultHeader[]>('vault_list'),
 	get: (id: string) => invoke<VaultItem>('vault_get', { id }),
+	audit: () => invoke<VaultAuditFinding[]>('vault_audit'),
 	save: (id: string | null, payload: VaultPayload) => invoke<VaultItem>('vault_save', { id, payload }),
 	remove: (id: string) => invoke<void>('vault_delete', { id }),
 	totp: (id: string) => invoke<{ code: string; seconds_left: number }>('vault_totp', { id }),

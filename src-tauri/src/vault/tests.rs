@@ -549,3 +549,17 @@ mod csv_tests {
         let _ = std::fs::remove_file(&p);
     }
 }
+
+#[test]
+fn audit_reads_entries_and_dates_the_current_password() {
+    let mut v = fresh(PW);
+    v.save_item(None, group("G", None), T0).unwrap();
+    let a = v.save_item(None, entry("Uno", "abc"), T0).unwrap().id;
+    let f = v.audit().unwrap();
+    assert_eq!(f.len(), 1);
+    assert!(f[0].weak && f[0].since == T0);
+    v.save_item(Some(&a), entry("Uno", "abd"), T1).unwrap();
+    assert_eq!(v.audit().unwrap()[0].since, T1);
+    v.lock();
+    assert_eq!(v.audit(), Err(VaultError::Locked));
+}

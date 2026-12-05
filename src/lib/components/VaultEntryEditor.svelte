@@ -230,7 +230,7 @@
 			</div>
 
 			<div>
-				<label class="mb-1 block text-[12.5px] font-medium" for="ve-url">{t('Indirizzo')}</label>
+				<label class="mb-1 block text-[12.5px] font-medium" for="ve-url">{t('URL')}</label>
 				<input id="ve-url" class="field" autocomplete="off" spellcheck="false" placeholder="https://" bind:value={url} />
 			</div>
 

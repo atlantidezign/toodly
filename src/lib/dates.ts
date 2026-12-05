@@ -109,6 +109,9 @@ export const formatWeekday = (iso: string) => fmt('wd', { weekday: 'short' }).fo
 export const formatStamp = (isoTs: string) =>
 	fmt('stamp', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(isoTs));
 
+/** Data con l'anno (per le colonne di date): "5 dic 2026". */
+export const formatStampDay = (isoTs: string) => fmt('stampDay', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(isoTs));
+
 /** Etichetta relativa: Oggi, Domani, Ieri, "12 ott". */
 export function relativeDay(iso: string): string {
 	const d = diffDays(iso, todayISO());

@@ -1,13 +1,15 @@
 <script lang="ts">
 	import { untrack, onMount } from 'svelte';
-	import { Lock, LockOpen, Plus, FolderPlus, Search, ChevronRight, ChevronDown, Folder, Star, KeyRound, ShieldCheck, TriangleAlert, Copy, Eye, EyeOff, Pencil, Trash2, X, Check, FileDown, ExternalLink } from '@lucide/svelte';
+	import { Lock, LockOpen, Plus, FolderPlus, Search, ChevronRight, ChevronDown, ChevronsDownUp, ChevronsUpDown, Folder, Star, KeyRound, ShieldCheck, TriangleAlert, Copy, Eye, EyeOff, Pencil, Trash2, X, Check, FileDown, ExternalLink, UserRound, Repeat, ShieldAlert, Puzzle, ArrowUp, ArrowDown } from '@lucide/svelte';
 	import { t } from '../i18n.svelte';
 	import { askConfirm, showToast } from '../nav.svelte';
-	import { formatStamp, formatDayShort } from '../dates';
-	import { vaultApi, strength, daysToExpiry, vaultErrorKey, type VaultHeader, type VaultItem, type EntryPayload, type CopyField } from '../vault';
+	import { formatStamp, formatDayShort, formatStampDay } from '../dates';
+	import { vaultApi, strength, daysToExpiry, vaultErrorKey, type VaultHeader, type VaultItem, type VaultAuditFinding, type EntryPayload, type CopyField } from '../vault';
 	import { vault, vaultNav, refreshStatus, reloadHeaders, toastVaultError, vaultErrorText } from '../vault.svelte';
 	import { isMobile, setSecureScreen } from '../platform';
 	import { vaultIcon } from '../vaulticons';
+	import { shortUrl, sortEntries, issuesOf, isIgnored, type VaultIssue, type VaultSortKey } from '../vaultview';
+	import { vaultPrefs, setClosed, toggleClosed, sortBy, ignoreFinding, restoreFinding } from '../vaultprefs.svelte';
 	import VaultEntryEditor from './VaultEntryEditor.svelte';
 	import VaultGroupEditor from './VaultGroupEditor.svelte';
 	import VaultSecurity from './VaultSecurity.svelte';
@@ -94,7 +96,9 @@
 
 	// ---------- elenco ----------
 	let query = $state('');
-	let collapsed = $state<string[]>([]);
+	let auditOnly = $state(false);
+	/** Chiave della sezione Preferiti tra quelle comprimibili (non può coincidere con l'id di un gruppo). */
+	const FAVORITES = ':favorites';
 	let selectedId = $state<string | null>(null);
 
 	// telefono: niente screenshot né anteprima tra le app recenti; Indietro chiude prima il dettaglio
@@ -121,14 +125,36 @@
 	const byId = $derived(new Map(vault.headers.map((h) => [h.id, h])));
 	const groupIds = $derived(new Set(groups.map((g) => g.id)));
 	const q = $derived(query.trim().toLocaleLowerCase());
-	const found = $derived(
-		q
-			? entries
-					.filter((e) => (e.title + ' ' + e.username + ' ' + e.url).toLocaleLowerCase().includes(q))
-					.sort((a, b) => a.title.localeCompare(b.title))
-			: []
-	);
-	const favorites = $derived(entries.filter((e) => e.favorite).sort((a, b) => a.title.localeCompare(b.title)));
+	const found = $derived(q ? sorted(entries.filter((e) => (e.title + ' ' + e.username + ' ' + e.url).toLocaleLowerCase().includes(q))) : []);
+	const favorites = $derived(sorted(entries.filter((e) => e.favorite)));
+
+	function sorted(list: VaultHeader[]): VaultHeader[] {
+		return sortEntries(list, vaultPrefs.sort, groupPath);
+	}
+
+	// ---------- segnalazioni sulle password ----------
+	const ISSUES: Record<VaultIssue, { icon: typeof Repeat; color: string; label: string }> = {
+		reused: { icon: Repeat, color: 'text-p3', label: 'Riusata' },
+		weak: { icon: ShieldAlert, color: 'text-orange-500', label: 'Debole' },
+		pattern: { icon: Puzzle, color: 'text-p1', label: 'Prevedibile' }
+	};
+	const findings = $derived(new Map(vault.audit.filter((f) => byId.has(f.id)).map((f) => [f.id, f])));
+	const active = $derived(new Map([...findings].filter(([id, f]) => !isIgnored(f, vaultPrefs.ignored[id]))));
+	const ignoredCount = $derived(findings.size - active.size);
+	const flagged = $derived(sorted(entries.filter((e) => active.has(e.id))));
+	const ignoredList = $derived(sorted(entries.filter((e) => findings.has(e.id) && !active.has(e.id))));
+	const issueCount = (k: VaultIssue) => [...active.values()].filter((f) => issuesOf(f).includes(k)).length;
+	function issueText(k: VaultIssue, f: VaultAuditFinding): string {
+		if (k === 'reused') return t('La stessa password è usata anche altrove.');
+		if (k === 'weak') return t('Corta o facile da indovinare.');
+		if (f.site && f.similar.length) return t('Contiene il nome del sito ed è costruita come altre password.');
+		if (f.site) return t('Contiene il nome del sito o della voce.');
+		return t('È costruita come altre password.');
+	}
+	function related(k: VaultIssue, f: VaultAuditFinding): VaultHeader[] {
+		const ids = k === 'reused' ? f.reused : k === 'pattern' ? f.similar : [];
+		return ids.map((id) => byId.get(id)).filter((h): h is VaultHeader => !!h);
+	}
 
 	/** Figli di un gruppo (o della radice con null): gruppi prima, poi voci; un riferimento a un gruppo mancante va in radice. */
 	function childGroups(parent: string | null): VaultHeader[] {
@@ -137,9 +163,7 @@
 			.sort((a, b) => a.title.localeCompare(b.title));
 	}
 	function childEntries(parent: string | null): VaultHeader[] {
-		return entries
-			.filter((e) => (e.parent_id && groupIds.has(e.parent_id) ? e.parent_id : null) === parent)
-			.sort((a, b) => a.title.localeCompare(b.title));
+		return sorted(entries.filter((e) => (e.parent_id && groupIds.has(e.parent_id) ? e.parent_id : null) === parent));
 	}
 	function countIn(id: string): number {
 		return childEntries(id).length + childGroups(id).reduce((n, g) => n + countIn(g.id), 0);
@@ -153,8 +177,11 @@
 		}
 		return parts.join(' / ');
 	}
-	function toggle(id: string) {
-		collapsed = collapsed.includes(id) ? collapsed.filter((x) => x !== id) : [...collapsed, id];
+	function collapseAll() {
+		setClosed([FAVORITES, ...groups.map((g) => g.id)]);
+	}
+	function expandAll() {
+		setClosed([]);
 	}
 	function expiryClass(exp: string | null): string {
 		const d = daysToExpiry(exp);
@@ -207,6 +234,8 @@
 
 	const entry = $derived(item && item.kind === 'entry' ? (item as EntryPayload & { id: string; created_at: string; updated_at: string }) : null);
 
+	const finding = $derived(entry ? findings.get(entry.id) : undefined);
+
 	// codice TOTP con conto alla rovescia: si richiede al backend a ogni scadenza del periodo
 	$effect(() => {
 		const e = entry;
@@ -236,20 +265,20 @@
 		};
 	});
 
-	async function copy(field: CopyField) {
-		if (!selectedId) return;
+	async function copy(field: CopyField, id: string | null = selectedId) {
+		if (!id) return;
 		try {
-			await vaultApi.copy(selectedId, field);
+			await vaultApi.copy(id, field);
 			const s = vault.status?.clipboard_secs ?? 0;
 			showToast(s > 0 && field !== 'url' ? t('Copiato: la clipboard si svuota tra {n} s', { n: s }) : t('Copiato'));
 		} catch (e) {
 			toastVaultError(e);
 		}
 	}
-	async function openUrl() {
-		if (!selectedId) return;
+	async function openUrl(id: string | null = selectedId) {
+		if (!id) return;
 		try {
-			await vaultApi.openUrl(selectedId);
+			await vaultApi.openUrl(id);
 		} catch (e) {
 			toastVaultError(e);
 		}
@@ -293,6 +322,9 @@
 		selectedId = id;
 		if (id === selectedId) loadItem(id);
 	}
+	// elenco su desktop: una riga per voce, colonne in proporzione e uguali per tutte (il rientro sta dentro la prima)
+	const hasBadges = $derived(entries.some((e) => expiryClass(e.expires_at)));
+	const columns = $derived('minmax(0,27fr) minmax(0,23fr) minmax(0,24fr) 5.25rem 6.5rem' + (hasBadges ? ' 7.5rem' : '') + ' minmax(0,16fr)');
 	function maskDots(n: number) {
 		return '•'.repeat(Math.min(Math.max(n, 8), 20));
 	}
@@ -309,31 +341,116 @@
 	</div>
 {/snippet}
 
-{#snippet entryRow(e: VaultHeader, depth: number, showPath: boolean)}
+{#snippet entryIcon(e: VaultHeader, box: string, size: number)}
 	{@const Icon = vaultIcon(e.icon?.name)}
-	<button
-		class="flex h-11 w-full items-center gap-3 rounded-lg pr-3 text-left transition-colors {selectedId === e.id ? 'bg-active' : 'hover:bg-hover'}"
-		style="padding-left:{10 + depth * 18}px"
-		onclick={() => (selectedId = e.id)}
-	>
-		<span class="grid size-7 shrink-0 place-items-center rounded-md" style="background:color-mix(in srgb, {e.icon?.color || 'var(--accent)'} 18%, transparent); color:{e.icon?.color || 'var(--accent)'}"><Icon size={15} /></span>
-		<span class="min-w-0 flex-1">
-			<span class="flex items-center gap-1.5 truncate font-medium">{e.title}{#if e.favorite}<Star size={11} class="shrink-0 fill-current text-p2" />{/if}</span>
-			<span class="block truncate text-[12px] text-muted">{e.username}{#if showPath && e.parent_id}{e.username ? ' · ' : ''}{groupPath(e.parent_id)}{/if}</span>
+	<span class="grid {box} shrink-0 place-items-center rounded-md" style="background:color-mix(in srgb, {e.icon?.color || 'var(--accent)'} 18%, transparent); color:{e.icon?.color || 'var(--accent)'}"><Icon {size} /></span>
+{/snippet}
+
+{#snippet expiryBadge(e: VaultHeader)}
+	{#if expiryClass(e.expires_at)}<span class="shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium {expiryClass(e.expires_at)}">{expiryText(e.expires_at)}</span>{/if}
+{/snippet}
+
+{#snippet flags(id: string)}
+	{@const f = active.get(id)}
+	{#if f}
+		<span class="flex shrink-0 items-center gap-1">
+			{#each issuesOf(f) as k (k)}
+				{@const I = ISSUES[k].icon}
+				<span class={ISSUES[k].color} title={t(ISSUES[k].label) + ': ' + issueText(k, f)} role="img" aria-label={t(ISSUES[k].label)}><I size={13} /></span>
+			{/each}
 		</span>
-		{#if expiryClass(e.expires_at)}<span class="shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium {expiryClass(e.expires_at)}">{expiryText(e.expires_at)}</span>{/if}
+	{/if}
+{/snippet}
+
+{#snippet quick(label: string, Icon: typeof Copy, run: () => void, disabled: boolean)}
+	<button
+		class="icon-btn size-7"
+		title={label}
+		aria-label={label}
+		{disabled}
+		onclick={(ev) => {
+			ev.stopPropagation();
+			run();
+		}}><Icon size={14} /></button>
+{/snippet}
+
+{#snippet sortHead(key: VaultSortKey, label: string, cls: string, pad?: string)}
+	<button class="flex min-w-0 items-center gap-1 hover:text-fg {cls} {vaultPrefs.sort.key === key ? 'text-fg' : ''}" style={pad} title={t('Ordina per questa colonna')} onclick={() => sortBy(key)}>
+		<span class="truncate">{label}</span>
+		{#if vaultPrefs.sort.key === key}{#if vaultPrefs.sort.dir === 1}<ArrowUp size={11} class="shrink-0" />{:else}<ArrowDown size={11} class="shrink-0" />{/if}{/if}
 	</button>
 {/snippet}
 
+{#snippet columnHeads()}
+	<div class="sticky top-0 z-10 mb-1 grid h-8 items-center gap-3 border-b border-border bg-bg pr-3 text-[11px] font-semibold tracking-wider text-faint uppercase" style="grid-template-columns:{columns}">
+		{@render sortHead('title', t('Titolo'), '', 'padding-left:10px')}
+		{@render sortHead('username', t('Nome utente'), '')}
+		{@render sortHead('url', t('URL'), '')}
+		<span></span>
+		{@render sortHead('updated', t('Modificata'), '')}
+		{#if hasBadges}<span></span>{/if}
+		{@render sortHead('group', t('Gruppo'), 'justify-end')}
+	</div>
+{/snippet}
+
+{#snippet entryRow(e: VaultHeader, depth: number, showPath: boolean)}
+	{#if isMobile}
+		<button
+			class="flex h-11 w-full items-center gap-3 rounded-lg pr-3 text-left transition-colors {selectedId === e.id ? 'bg-active' : 'hover:bg-hover'}"
+			style="padding-left:{10 + depth * 18}px"
+			onclick={() => (selectedId = e.id)}
+		>
+			{@render entryIcon(e, 'size-7', 15)}
+			<span class="min-w-0 flex-1">
+				<span class="flex items-center gap-1.5 truncate font-medium">{e.title}{#if e.favorite}<Star size={11} class="shrink-0 fill-current text-p2" />{/if}{@render flags(e.id)}</span>
+				<span class="block truncate text-[12px] text-muted">{e.username}{#if showPath && e.parent_id}{e.username ? ' · ' : ''}{groupPath(e.parent_id)}{/if}</span>
+			</span>
+			{@render expiryBadge(e)}
+		</button>
+	{:else}
+		{@const path = showPath && e.parent_id ? groupPath(e.parent_id) : ''}
+		<!-- la riga contiene i pulsanti di copia rapida, quindi non può essere essa stessa un <button> -->
+		<div
+			class="group/row grid h-9 w-full cursor-pointer items-center gap-3 rounded-lg pr-3 text-left transition-colors {selectedId === e.id ? 'bg-active' : 'hover:bg-hover'}"
+			style="grid-template-columns:{columns}"
+			role="button"
+			tabindex="0"
+			onclick={() => (selectedId = e.id)}
+			onkeydown={(ev) => {
+				if (ev.target !== ev.currentTarget || (ev.key !== 'Enter' && ev.key !== ' ')) return;
+				ev.preventDefault();
+				selectedId = e.id;
+			}}
+		>
+			<span class="flex min-w-0 items-center gap-2.5" style="padding-left:{10 + depth * 18}px">
+				{@render entryIcon(e, 'size-6', 14)}
+				<span class="truncate font-medium" title={e.title}>{e.title}</span>
+				{#if e.favorite}<Star size={11} class="shrink-0 fill-current text-p2" />{/if}
+				{@render flags(e.id)}
+			</span>
+			<span class="truncate text-[12.5px] text-muted" title={e.username}>{e.username}</span>
+			<span class="truncate text-[12.5px] text-muted" title={e.url}>{shortUrl(e.url)}</span>
+			<span class="flex justify-end opacity-0 group-hover/row:opacity-100 focus-within:opacity-100">
+				{@render quick(t('Copia nome utente'), UserRound, () => copy('username', e.id), !e.username)}
+				{@render quick(t('Copia password'), KeyRound, () => copy('password', e.id), false)}
+				{@render quick(t('Apri nel browser'), ExternalLink, () => openUrl(e.id), !e.url)}
+			</span>
+			<span class="truncate text-[12px] text-muted tabular-nums" title={formatStamp(e.updated_at)}>{formatStampDay(e.updated_at)}</span>
+			{#if hasBadges}<span class="flex justify-end">{@render expiryBadge(e)}</span>{/if}
+			<span class="truncate text-right text-[12px] text-accent" title={path}>{path}</span>
+		</div>
+	{/if}
+{/snippet}
+
 {#snippet groupNode(g: VaultHeader, depth: number)}
-	{@const open = !collapsed.includes(g.id)}
+	{@const open = !vaultPrefs.closed.includes(g.id)}
 	<div class="group flex h-9 items-center rounded-lg hover:bg-hover" style="padding-left:{4 + depth * 18}px">
-		<button class="icon-btn size-6" aria-label={open ? t('Comprimi') : t('Espandi')} onclick={() => toggle(g.id)}>
+		<button class="icon-btn size-6" aria-label={open ? t('Comprimi') : t('Espandi')} onclick={() => toggleClosed(g.id)}>
 			{#if open}<ChevronDown size={14} />{:else}<ChevronRight size={14} />{/if}
 		</button>
-		<button class="flex min-w-0 flex-1 items-center gap-2 text-left font-medium" onclick={() => toggle(g.id)}>
+		<button class="flex min-w-0 flex-1 items-center gap-2 text-left font-medium" onclick={() => toggleClosed(g.id)}>
 			<Folder size={15} class="shrink-0 text-accent" fill="currentColor" fill-opacity="0.2" />
-			<span class="truncate">{g.title}</span>
+			<span class="truncate text-accent">{g.title}</span>
 			<span class="text-[11.5px] font-normal text-muted tabular-nums">{countIn(g.id)}</span>
 		</button>
 		<span class="mr-1 flex opacity-0 group-hover:opacity-100">
@@ -361,7 +478,7 @@
 					{#if reveal}<EyeOff size={15} />{:else}<Eye size={15} />{/if}
 				</button>
 			{/if}
-			{#if opts.open}<button class="icon-btn" title={t('Apri nel browser')} aria-label={t('Apri nel browser')} onclick={openUrl}><ExternalLink size={15} /></button>{/if}
+			{#if opts.open}<button class="icon-btn" title={t('Apri nel browser')} aria-label={t('Apri nel browser')} onclick={() => openUrl()}><ExternalLink size={15} /></button>{/if}
 			{#if opts.copyAs}<button class="icon-btn" title={t('Copia')} aria-label={t('Copia')} onclick={() => copy(opts.copyAs!)}><Copy size={15} /></button>{/if}
 		</div>
 	</div>
@@ -452,12 +569,20 @@
 			{#if isMobile}
 				<button class="icon-btn size-10" title={t('Nuova voce')} aria-label={t('Nuova voce')} onclick={() => (editor = { id: null, group: null })}><Plus size={20} /></button>
 				<button class="icon-btn size-10" title={t('Nuovo gruppo')} aria-label={t('Nuovo gruppo')} onclick={() => (groupEditor = { id: null, parent: null })}><FolderPlus size={18} /></button>
+				<button class="icon-btn size-10 {auditOnly ? 'bg-active' : ''}" title={t('Controllo password')} aria-label={t('Controllo password')} aria-pressed={auditOnly} onclick={() => (auditOnly = !auditOnly)}><ShieldAlert size={18} class={active.size ? 'text-orange-500' : ''} /></button>
 				<button class="icon-btn size-10" title={t('Sicurezza')} aria-label={t('Sicurezza')} onclick={() => (securityOpen = true)}><KeyRound size={18} /></button>
 				<button class="icon-btn size-10" title={t('Blocca')} aria-label={t('Blocca')} onclick={lockNow}><Lock size={18} /></button>
 			{:else}
 				<button class="btn btn-primary" onclick={() => (editor = { id: null, group: null })}><Plus size={14} />{t('Nuova voce')}</button>
 				<button class="btn" onclick={() => (groupEditor = { id: null, parent: null })}><FolderPlus size={14} />{t('Nuovo gruppo')}</button>
+				<div class="flex items-center gap-1">
+					<button class="icon-btn" title={t('Comprimi tutto')} aria-label={t('Comprimi tutto')} disabled={!!q || auditOnly} onclick={collapseAll}><ChevronsDownUp size={15} /></button>
+					<button class="icon-btn" title={t('Espandi tutto')} aria-label={t('Espandi tutto')} disabled={!!q || auditOnly} onclick={expandAll}><ChevronsUpDown size={15} /></button>
+				</div>
 				<div class="ml-auto flex items-center gap-1">
+					<button class="btn {auditOnly ? 'bg-active' : ''}" aria-pressed={auditOnly} onclick={() => (auditOnly = !auditOnly)}>
+						<ShieldAlert size={14} class={active.size ? 'text-orange-500' : ''} />{t('Controllo password')}{#if active.size}<span class="text-muted tabular-nums">{active.size}</span>{/if}
+					</button>
 					<button class="icon-btn" title={t('Importa / esporta')} aria-label={t('Importa / esporta')} onclick={() => (transferOpen = true)}><FileDown size={15} /></button>
 					<button class="icon-btn" title={t('Sicurezza')} aria-label={t('Sicurezza')} onclick={() => (securityOpen = true)}><KeyRound size={15} /></button>
 					<button class="btn" onclick={lockNow}><Lock size={14} />{t('Blocca')}</button>
@@ -466,15 +591,40 @@
 		</div>
 
 		<div class="flex min-h-0 flex-1">
-			<div class="min-w-0 flex-1 overflow-y-auto px-3 py-3" data-scroll="y">
-				{#if q}
+			<div class="min-w-0 flex-1 overflow-y-auto px-3 pb-3 {isMobile ? 'pt-3' : ''}" data-scroll="y">
+				{#if !isMobile && entries.length}{@render columnHeads()}{/if}
+				{#if auditOnly && !q}
+					<div class="space-y-1.5 px-2 py-2 text-[12.5px]">
+						<div class="flex flex-wrap items-center gap-x-4 gap-y-1">
+							{#each ['reused', 'weak', 'pattern'] as const as k}
+								{@const I = ISSUES[k].icon}
+								<span class="flex items-center gap-1.5 {ISSUES[k].color}"><I size={14} />{t(ISSUES[k].label)}<span class="tabular-nums">{issueCount(k)}</span></span>
+							{/each}
+						</div>
+						<p class="text-muted">{t('Sono solo suggerimenti: non sei obbligato a cambiare nulla. Dal dettaglio di una voce puoi ignorarne le segnalazioni.')}</p>
+					</div>
+					{#each flagged as e (e.id)}{@render entryRow(e, 0, true)}{:else}
+						<p class="px-3 py-6 text-center text-muted">{t('Nessuna segnalazione')}</p>
+					{/each}
+					{#if ignoredCount}
+						<div class="px-2 pt-4 pb-1 text-[11px] font-semibold tracking-wider text-faint uppercase">{t('Ignorate')} · {ignoredCount}</div>
+						{#each ignoredList as e (e.id)}{@render entryRow(e, 0, true)}{/each}
+					{/if}
+				{:else if q}
 					{#each found as e (e.id)}{@render entryRow(e, 0, true)}{:else}
 						<p class="px-3 py-6 text-center text-muted">{t('Nessun risultato')}</p>
 					{/each}
 				{:else}
 					{#if favorites.length}
-						<div class="px-2 pt-1 pb-1 text-[11px] font-semibold tracking-wider text-faint uppercase">{t('Preferiti')}</div>
-						{#each favorites as e (e.id)}{@render entryRow(e, 0, true)}{/each}
+						{@const favOpen = !vaultPrefs.closed.includes(FAVORITES)}
+						<button class="flex h-9 w-full items-center gap-2 rounded-lg pl-1 text-left text-p2 hover:bg-hover" aria-expanded={favOpen} onclick={() => toggleClosed(FAVORITES)}>
+							<span class="grid size-6 shrink-0 place-items-center">{#if favOpen}<ChevronDown size={14} />{:else}<ChevronRight size={14} />{/if}</span>
+							<span class="text-[11px] font-semibold tracking-wider uppercase">{t('Preferiti')}</span>
+							<span class="text-[11.5px] text-muted tabular-nums">{favorites.length}</span>
+						</button>
+						{#if favOpen}
+							{#each favorites as e (e.id)}{@render entryRow(e, 0, true)}{/each}
+						{/if}
 						<div class="h-3"></div>
 					{/if}
 					{#each childGroups(null) as g (g.id)}{@render groupNode(g, 0)}{/each}
@@ -507,6 +657,32 @@
 					<div class="flex-1 overflow-y-auto px-4 pb-4" data-scroll="y">
 						{#if entry.username}{@render field(t('Nome utente'), entry.username, { copyAs: 'username' })}{/if}
 						{#if entry.password}{@render field(t('Password'), entry.password, { mono: true, secret: true, copyAs: 'password' })}{/if}
+						{@render field(t('URL'), entry.url || '—', { copyAs: entry.url ? 'url' : undefined, open: !!entry.url })}
+						{#if finding}
+							{#if active.has(entry.id)}
+								<div class="my-2.5 space-y-2 rounded-lg border border-border bg-hover/40 px-3 py-2.5 text-[12.5px]">
+									{#each issuesOf(finding) as k (k)}
+										{@const I = ISSUES[k].icon}
+										<div>
+											<div class="flex items-start gap-2 {ISSUES[k].color}"><I size={14} class="mt-0.5 shrink-0" /><span><b class="font-semibold">{t(ISSUES[k].label)}.</b> {issueText(k, finding)}</span></div>
+											{#if related(k, finding).length}
+												<div class="mt-1 flex flex-wrap gap-1 pl-6">
+													{#each related(k, finding) as h (h.id)}
+														<button class="max-w-full truncate rounded-md bg-hover px-1.5 py-0.5 text-[11.5px] hover:bg-active" title={groupPath(h.parent_id)} onclick={() => (selectedId = h.id)}>{h.title}</button>
+													{/each}
+												</div>
+											{/if}
+										</div>
+									{/each}
+									<button class="text-[12px] text-muted underline hover:text-fg" onclick={() => ignoreFinding(finding)}>{t('Ignora per questa voce')}</button>
+								</div>
+							{:else}
+								<div class="flex justify-between border-b border-border py-2 text-[12px] text-muted">
+									<span>{t('Segnalazioni ignorate')}</span>
+									<button class="underline hover:text-fg" onclick={() => restoreFinding(entry.id)}>{t('Mostra di nuovo')}</button>
+								</div>
+							{/if}
+						{/if}
 						{#if entry.totp}
 							<div class="border-b border-border py-2.5">
 								<div class="mb-0.5 text-[11.5px] font-medium text-muted">{t('Codice a due fattori (TOTP)')}</div>
@@ -525,7 +701,6 @@
 								</div>
 							</div>
 						{/if}
-						{#if entry.url}{@render field(t('Indirizzo'), entry.url, { copyAs: 'url', open: true })}{/if}
 						{#if entry.notes}
 							<div class="border-b border-border py-2.5">
 								<div class="mb-0.5 flex items-center text-[11.5px] font-medium text-muted">{t('Note')}<button class="icon-btn ml-auto size-6" title={t('Copia')} aria-label={t('Copia')} onclick={() => copy('notes')}><Copy size={13} /></button></div>
