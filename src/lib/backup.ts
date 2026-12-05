@@ -248,6 +248,7 @@ export async function resetAllData() {
 		}
 		for (const k of keys) localStorage.removeItem(k);
 	} catch {}
+	await invoke('clear_local_prefs').catch((e) => console.error(e));
 	const layout: WinState[] = [{ label: newWindowLabel(), route: DEFAULT_ROUTE, x: null, y: null, w: null, h: null, maximized: false, ws: fresh.id }];
 	await invoke('replace_layout', { windows: layout, removeDatasets: old.map((d) => d.id) });
 }

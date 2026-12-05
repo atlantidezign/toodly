@@ -47,6 +47,8 @@ pub trait Stores: Send + Sync {
     }
     /// Il vault è cambiato per effetto di una sincronizzazione (`meta_changed`: password o chiavi diverse).
     fn vault_changed(&self, _meta_changed: bool) {}
+    /// Un dispositivo abbinato si è fatto vivo (`paired`: si è appena abbinato).
+    fn peer_seen(&self, _id: &str, _name: &str, _paired: bool) {}
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -85,6 +87,14 @@ fn bootstrap(conn: &Connection, schema: &Schema) -> Result<(), String> {
     Ok(())
 }
 
+/// Un set «mai usato»: nessun task, nota, filtro o gruppo, al più la lista predefinita e niente di cancellato.
+/// Il client non lo offre all'altro dispositivo, altrimenti il set vuoto creato al primo avvio del telefono
+/// comparirebbe anche sul PC.
+fn is_pristine(conn: &Connection) -> bool {
+    let count = |t: &str| -> i64 { conn.query_row(&format!("SELECT COUNT(*) FROM {t}"), [], |r| r.get(0)).unwrap_or(0) };
+    ["tasks", "notes", "filters", "task_groups", "_tombstones"].iter().all(|t| count(t) == 0) && count("lists") <= 1
+}
+
 fn valid_store_id(id: &str) -> bool {
     !id.is_empty() && id.len() < 64 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
@@ -97,6 +107,9 @@ pub struct Peer {
     pub name: String,
     pub token_hash: String,
     pub added: String,
+    /// Ultima richiesta ricevuta da questo dispositivo.
+    #[serde(default)]
+    pub last_seen: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -172,6 +185,8 @@ pub struct StoreSummary {
     pub received: usize,
     pub applied: u32,
     pub deleted: u32,
+    /// Task presenti nel set dopo la sincronizzazione.
+    pub tasks: u32,
 }
 
 /// Esito della parte «vault». `state`: ok, off (spento qui), remote_off (spento sull'altro dispositivo),
@@ -376,11 +391,13 @@ impl Service {
                 json!({ "v": PROTOCOL, "device_id": id, "name": name, "now": engine::ms_to_iso(self.effective_now()) })
             }
             "pair" => self.op_pair(&req),
-            op @ ("stores" | "schema" | "sync" | "vault") => {
+            op @ ("ping" | "stores" | "schema" | "sync" | "vault") => {
                 if !self.authorized(&req) {
                     return err("non autorizzato: ripetere l'abbinamento");
                 }
+                self.seen(&req);
                 match op {
+                    "ping" => json!({ "ok": true, "name": self.cfg.lock().unwrap().device_name }),
                     "stores" => self.op_stores(&req),
                     "schema" => self.op_schema(&req),
                     "vault" => self.op_vault(&req),
@@ -416,11 +433,13 @@ impl Service {
         {
             let mut c = self.cfg.lock().unwrap();
             c.peers.retain(|p| p.id != id);
-            c.peers.push(Peer { id, name, token_hash: sha_hex(&token), added: engine::ms_to_iso(engine::now_ms()) });
+            let at = engine::ms_to_iso(engine::now_ms());
+            c.peers.push(Peer { id: id.clone(), name: name.clone(), token_hash: sha_hex(&token), added: at.clone(), last_seen: Some(at) });
         }
         if let Err(e) = self.save() {
             return err(e);
         }
+        self.stores.peer_seen(&id, &name, true);
         let c = self.cfg.lock().unwrap();
         json!({ "token": token, "device_id": c.device_id, "name": c.device_name })
     }
@@ -429,6 +448,32 @@ impl Service {
         let (id, token) = (req["device_id"].as_str().unwrap_or(""), req["token"].as_str().unwrap_or(""));
         let h = sha_hex(token);
         self.cfg.lock().unwrap().peers.iter().any(|p| p.id == id && ct_eq(&p.token_hash, &h))
+    }
+
+    /// Annota il contatto (e il nome, se è cambiato). Un giro di sincronizzazione fa molte richieste:
+    /// si riscrive la configurazione solo ogni tanto.
+    fn seen(&self, req: &Value) {
+        let id = req["device_id"].as_str().unwrap_or("");
+        let now = engine::now_ms();
+        let changed = {
+            let mut c = self.cfg.lock().unwrap();
+            c.peers.iter_mut().find(|p| p.id == id).and_then(|p| {
+                let renamed = req["name"].as_str().map(str::trim).filter(|n| !n.is_empty() && n.len() <= 60 && *n != p.name).map(String::from);
+                let stale = p.last_seen.as_deref().and_then(engine::iso_to_ms).map_or(true, |t| now - t > 10_000);
+                if renamed.is_none() && !stale {
+                    return None;
+                }
+                if let Some(n) = renamed {
+                    p.name = n;
+                }
+                p.last_seen = Some(engine::ms_to_iso(now));
+                Some(p.name.clone())
+            })
+        };
+        if let Some(name) = changed {
+            let _ = self.save();
+            self.stores.peer_seen(id, &name, false);
+        }
     }
 
     fn op_stores(&self, req: &Value) -> Value {
@@ -563,14 +608,42 @@ impl Service {
     }
 
     fn authed(&self, r: &Remote, mut req: Value) -> Result<Value, String> {
-        let my_id = self.cfg.lock().unwrap().device_id.clone();
+        let (my_id, my_name) = {
+            let c = self.cfg.lock().unwrap();
+            (c.device_id.clone(), c.device_name.clone())
+        };
         req["device_id"] = json!(my_id);
+        req["name"] = json!(my_name);
         req["token"] = json!(r.token);
         let resp = call_any(&r.hosts, r.port, &r.fingerprint, &req)?;
         match resp["error"].as_str() {
             Some(e) => Err(e.to_string()),
             None => Ok(resp),
         }
+    }
+
+    /// Il PC risponde e ci riconosce ancora? (nessun dato viene scambiato)
+    pub fn ping(&self, remote_id: &str) -> Result<(), String> {
+        let r = self.remote(remote_id)?;
+        match self.authed(&r, json!({ "op": "ping" })) {
+            Ok(v) => {
+                self.rename_remote(&r.id, v["name"].as_str())?;
+                Ok(())
+            }
+            // un PC con una versione precedente non conosce «ping», ma ha risposto
+            Err(e) if e.starts_with("operazione sconosciuta") => Ok(()),
+            Err(e) => Err(e),
+        }
+    }
+
+    fn rename_remote(&self, id: &str, name: Option<&str>) -> Result<(), String> {
+        let Some(name) = name.map(str::trim).filter(|n| !n.is_empty()) else { return Ok(()) };
+        {
+            let mut c = self.cfg.lock().unwrap();
+            let Some(x) = c.remotes.iter_mut().find(|x| x.id == id && x.name != name) else { return Ok(()) };
+            x.name = name.to_string();
+        }
+        self.save()
     }
 
     /// Sincronizza tutti i set di dati con un server già abbinato.
@@ -590,10 +663,16 @@ impl Service {
             skew = 0; // sotto i 2 s è rumore di rete, non uno scarto vero
         }
 
+        self.rename_remote(&r.id, hello["name"].as_str())?;
+
         // elenco dei set: offro i miei (con lo schema), ricevo i suoi
         let mut offer = Vec::new();
         for s in self.stores.list() {
-            let schema = self.stores.open(&s.id).and_then(|c| export_schema(&c)).unwrap_or_default();
+            let Ok(conn) = self.stores.open(&s.id) else { continue };
+            if is_pristine(&conn) {
+                continue;
+            }
+            let schema = export_schema(&conn).unwrap_or_default();
             offer.push(json!({ "id": s.id, "name": s.name, "schema": schema }));
         }
         let listed = self.authed(&r, json!({ "op": "stores", "offer": offer }))?;
@@ -706,7 +785,8 @@ impl Service {
         if rep.applied + rep.deleted > 0 {
             self.stores.changed(id);
         }
-        Ok(StoreSummary { id: id.into(), name: name.into(), sent, received, applied: rep.applied, deleted: rep.deleted })
+        let tasks = conn.query_row("SELECT COUNT(*) FROM tasks", [], |r| r.get(0)).unwrap_or(0);
+        Ok(StoreSummary { id: id.into(), name: name.into(), sent, received, applied: rep.applied, deleted: rep.deleted, tasks })
     }
 
     // ----- stato e gestione -----
@@ -719,7 +799,7 @@ impl Service {
             server_enabled: c.server_enabled,
             server_port: self.server_port(),
             host: net::local_ip(),
-            peers: c.peers.iter().map(|p| json!({ "id": p.id, "name": p.name, "added": p.added })).collect(),
+            peers: c.peers.iter().map(|p| json!({ "id": p.id, "name": p.name, "added": p.added, "last_seen": p.last_seen })).collect(),
             remotes: c.remotes.iter().map(|r| json!({ "id": r.id, "name": r.name, "hosts": r.hosts, "port": r.port, "last_sync": r.last_sync })).collect(),
             vault_sync: c.vault_sync,
         }
@@ -740,6 +820,19 @@ impl Service {
             return Err("nome non valido".into());
         }
         self.cfg.lock().unwrap().device_name = n.to_string();
+        self.save()
+    }
+
+    /// Sostituisce un nome assegnato in automatico da una versione precedente (poteva uscire uguale
+    /// su dispositivi diversi). Un nome scelto dall'utente resta.
+    pub fn upgrade_auto_name(&self, old: &[&str], new: &str) -> Result<(), String> {
+        {
+            let mut c = self.cfg.lock().unwrap();
+            if c.device_name == new || !old.contains(&c.device_name.as_str()) {
+                return Ok(());
+            }
+            c.device_name = new.to_string();
+        }
         self.save()
     }
 
@@ -870,6 +963,50 @@ mod tests {
         let v: i64 = ph.open("main").unwrap().query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
         assert_eq!(v, 3, "la versione dello schema viaggia col set");
         assert_eq!(ph.changed.lock().unwrap().as_slice(), ["main"], "l'interfaccia viene avvisata");
+    }
+
+    #[test]
+    fn phone_first_run_set_stays_on_the_phone() {
+        // il caso reale: al primo avvio il telefono ha già un suo set, vuoto, con la sola lista predefinita
+        let (pc, _spc, ph, sph, id) = pair_up();
+        pc.with_schema("main");
+        pc.open("main").unwrap().execute("INSERT INTO tasks(id,title) VALUES('a','dal PC')", []).unwrap();
+        ph.with_schema("d-first");
+        ph.open("d-first").unwrap().execute("INSERT INTO lists(id,name) VALUES('g','Generale')", []).unwrap();
+        let sum = sph.sync_now(&id).unwrap();
+        assert_eq!(pc.list().len(), 1, "il set vuoto del telefono non nasce sul PC");
+        assert_eq!(sum.stores.len(), 1);
+        assert_eq!((sum.stores[0].id.as_str(), sum.stores[0].tasks), ("main", 1));
+        assert_eq!(titles(&ph, "main"), ["dal PC"]);
+        // appena ci si scrive qualcosa, viaggia come gli altri
+        ph.open("d-first").unwrap().execute("INSERT INTO tasks(id,title) VALUES('b','nuovo')", []).unwrap();
+        sph.sync_now(&id).unwrap();
+        assert_eq!(titles(&pc, "d-first"), ["nuovo"]);
+    }
+
+    #[test]
+    fn contacts_and_names_are_tracked() {
+        let (_pc, spc, _ph, sph, id) = pair_up();
+        let first = spc.status().peers[0]["last_seen"].as_str().unwrap().to_string();
+        assert!(!first.is_empty(), "abbinarsi è già un contatto");
+        sph.set_device_name("Telefono nuovo").unwrap();
+        spc.set_device_name("PC studio").unwrap();
+        sph.ping(&id).unwrap();
+        assert_eq!(spc.status().peers[0]["name"], "Telefono nuovo");
+        assert_eq!(sph.status().remotes[0]["name"], "PC studio");
+        spc.stop_server();
+        std::thread::sleep(Duration::from_millis(400));
+        assert!(sph.ping(&id).unwrap_err().contains("non raggiungibile"));
+    }
+
+    #[test]
+    fn only_automatic_names_are_upgraded() {
+        let (_pc, spc, _ph, _sph, _id) = pair_up();
+        spc.upgrade_auto_name(&["PC", "localhost"], "PC casa").unwrap();
+        assert_eq!(spc.status().device_name, "PC casa");
+        spc.set_device_name("Mio").unwrap();
+        spc.upgrade_auto_name(&["PC", "localhost"], "PC casa").unwrap();
+        assert_eq!(spc.status().device_name, "Mio");
     }
 
     #[test]

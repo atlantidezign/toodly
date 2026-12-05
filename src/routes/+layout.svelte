@@ -92,7 +92,7 @@
 
 	onMount(() => {
 		if (isMobile) document.documentElement.dataset.mobile = '1';
-		const stopSync = startSync();
+		const stopSync = startSync(openDataset);
 		initTheme();
 		initUiPrefs();
 		if (!nav.quick) void restoreVaultVisibility(async () => (await vaultApi.status()).exists);

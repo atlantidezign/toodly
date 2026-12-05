@@ -37,17 +37,48 @@ impl Stores for AppStores {
     fn vault_changed(&self, meta_changed: bool) {
         crate::vault::commands::after_sync(&self.0, meta_changed);
     }
+    fn peer_seen(&self, id: &str, name: &str, paired: bool) {
+        let _ = self.0.emit("sync-peer", serde_json::json!({ "id": id, "name": name, "paired": paired }));
+    }
 }
 
-fn device_name() -> String {
-    let host = std::env::var("COMPUTERNAME").or_else(|_| std::env::var("HOSTNAME")).unwrap_or_default();
-    if !host.trim().is_empty() {
-        host
-    } else if cfg!(mobile) {
-        "Telefono".into()
-    } else {
-        "PC".into()
+fn host_name() -> String {
+    std::env::var("COMPUTERNAME").or_else(|_| std::env::var("HOSTNAME")).unwrap_or_default().trim().to_string()
+}
+
+#[cfg(target_os = "android")]
+fn phone_model() -> String {
+    std::process::Command::new("/system/bin/getprop")
+        .arg("ro.product.model")
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+        .unwrap_or_default()
+}
+
+#[cfg(not(target_os = "android"))]
+fn phone_model() -> String {
+    String::new()
+}
+
+/// Nome predefinito: dice che genere di dispositivo è, più il modello del telefono o il nome del computer.
+fn default_device_name(english: bool) -> String {
+    let (kind, detail) = if cfg!(mobile) { (if english { "Phone" } else { "Telefono" }, phone_model()) } else { ("PC", host_name()) };
+    let detail = if detail.eq_ignore_ascii_case("localhost") { String::new() } else { detail };
+    let mut name = format!("{kind} {detail}").trim().to_string();
+    while name.len() > 60 {
+        name.pop();
     }
+    name
+}
+
+/// I nomi che le versioni precedenti assegnavano da sole.
+fn old_auto_names() -> Vec<String> {
+    let mut v = vec!["localhost".to_string(), if cfg!(mobile) { "Telefono".into() } else { "PC".into() }];
+    let host = host_name();
+    if !host.is_empty() {
+        v.push(host);
+    }
+    v
 }
 
 /// Da chiamare in `setup`: carica la configurazione e, sul PC, riavvia il server se era attivo.
@@ -56,8 +87,14 @@ pub fn init(app: &AppHandle) {
         app.manage(None::<SyncState>);
         return;
     };
-    match Service::load(dir.join("sync.json"), Arc::new(AppStores(app.clone())), &device_name()) {
+    let english = std::fs::read_to_string(dir.join("lang.txt")).map(|s| s.trim() == "en").unwrap_or(false);
+    let name = default_device_name(english);
+    match Service::load(dir.join("sync.json"), Arc::new(AppStores(app.clone())), &name) {
         Ok(svc) => {
+            let old = old_auto_names();
+            if let Err(e) = svc.upgrade_auto_name(&old.iter().map(String::as_str).collect::<Vec<_>>(), &name) {
+                eprintln!("sync: nome del dispositivo non aggiornato: {e}");
+            }
             #[cfg(desktop)]
             if svc.server_enabled() {
                 if let Err(e) = svc.start_server() {
@@ -116,6 +153,13 @@ pub async fn sync_pair(state: State<'_, Option<SyncState>>, payload: String) -> 
 pub async fn sync_now(state: State<'_, Option<SyncState>>, remote: String) -> Result<SyncSummary, String> {
     let s = svc(&state)?;
     tauri::async_runtime::spawn_blocking(move || s.sync_now(&remote)).await.map_err(|e| e.to_string())?
+}
+
+/// Verifica che il PC abbinato risponda (senza sincronizzare).
+#[tauri::command]
+pub async fn sync_ping(state: State<'_, Option<SyncState>>, remote: String) -> Result<(), String> {
+    let s = svc(&state)?;
+    tauri::async_runtime::spawn_blocking(move || s.ping(&remote)).await.map_err(|e| e.to_string())?
 }
 
 /// Acceso/spento il vault nella sincronizzazione (va acceso su entrambi i dispositivi).

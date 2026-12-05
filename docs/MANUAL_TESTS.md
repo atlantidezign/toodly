@@ -112,7 +112,13 @@ Security, import, export, backup:
 ## Sync (PC ↔ phone, same Wi-Fi)
 - [ ] Emulator only: on the PC type `10.0.2.2` in *PC address* before pairing (see BUILDING.md).
 - [ ] PC: Settings → Sync → *Allow syncing* on; the Windows firewall asks once → allow on private networks. *Pair a device* shows a QR and a code.
-- [ ] Phone: Settings → Sync → *Scan the PC's QR* (allow the camera) → it pairs; or paste the code and press *Pair* (the emulator has no real camera: paste there). It then syncs by itself; the PC data sets appear (use *Manage…* in Settings → Data to switch set).
+- [ ] Phone: Settings → Sync → *Scan the PC's QR* (allow the camera) → it pairs; or paste the code and press *Pair* (the emulator has no real camera: paste there). It then syncs by itself; the PC data sets appear and, on a fresh phone, the PC set with the tasks opens by itself (message *Data received from the PC*); the PC does **not** gain an empty set.
+- [ ] Device names: the PC is called *PC* + computer name, the phone *Phone/Telefono* + model; a name you typed stays after an update. Rename one side, sync: the other shows the new name.
+- [ ] Status: with the PC pairing QR open, scan it → the QR closes with a confirmation and the phone is listed with a green dot and last contact. On the phone, Settings → Sync shows a green dot; close toodly on the PC and reopen the settings → red dot.
+- [ ] Indicator: with a phone paired, the PC sidebar shows it with the last contact (green dot right after a sync, grey after five minutes); a click opens Settings at *Sync*; no line without paired phones. On the phone the arrows icon gets a green dot after a sync, red with toodly closed on the PC.
+- [ ] Automatic sync: set *Every minute*, change a task on the PC and leave the phone open and untouched → it arrives within about a minute and the time of the last sync in the side menu advances. *Off* → nothing arrives until you sync by hand. The choice survives a restart.
+- [ ] Vault: close two groups and *Favourites*, change the sort column, then quit toodly from the tray at once and reopen → all as you left it (also on the phone after closing the app; the same for the automatic sync interval).
+- [ ] Phone side menu: *Data set* shows the open set and switches it; *Sync now* works from there.
 - [ ] Edit a task on the phone, press *Sync now* (top bar): it appears on the PC without restarting (the open set reloads). And the other way round.
 - [ ] Delete a task on one side → it disappears on the other. Edit on one side and delete on the other: the later action wins.
 - [ ] Wrong or expired code → clear error; a second use of the same code is refused. *Remove* the phone on the PC → the phone's next sync says it is not authorised.

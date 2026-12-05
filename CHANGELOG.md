@@ -11,14 +11,21 @@ The section of the version being released is used as the text of the GitHub rele
 - Password vault: **Password check**. It flags *reused* (red), *weak* (orange) and *predictable* (blue: the password contains the site name or is built like other ones, e.g. `site123abc`) passwords with icons in the list, a view of the flagged entries and an explanation in the entry panel. It runs in Rust on the device. Warnings are only suggestions: they can be ignored per entry and return if the password changes.
 - Password vault (desktop): **quick copy** of user name and password and *open URL* on each row, **sortable columns**, and *Collapse all* / *Expand all* buttons.
 - Password vault: *Favourites* can be collapsed like a group; what is closed and the sort order are remembered on each device.
+- Sync: **connection status** in *Settings → Sync*. The phone shows whether the PC answers; the PC lists each paired device with its last contact, and the pairing QR closes with a confirmation as soon as the phone connects.
+- Sync: an **indicator** that is always in sight once devices are paired. On the phone, a dot on the sync icon (green: the last attempt succeeded, red: PC unreachable); on the PC, a line at the bottom of the sidebar with the paired phone and its last contact (click to open the sync settings).
+- Sync (phone): **automatic sync every 5 minutes** while the app is open (*Settings → Sync*: off, 1, 5, 15, 30 or 60 minutes); the side menu shows the time of the last sync.
+- Sync (phone): **Sync now** button and the current **data set** (tap to switch) at the bottom of the side menu.
 
 ### Changed
 - Password vault (desktop): the list shows one row per entry with aligned columns (title, user name, URL, modified, group). The phone keeps the two-line layout.
 - Password vault: *Address* is now called **URL**; in the entry panel it sits under the password and is listed even when empty.
 - Password vault: group names use the accent colour and the *Favourites* label the colour of the stars.
+- Sync: default device names now tell devices apart (*PC* plus the computer name, *Phone* plus the model). Names assigned automatically by earlier versions are updated; names you typed are kept. A changed name reaches the other device at the next contact.
 
 ### Fixed
+- Password vault: closed groups, sort order and ignored warnings (and the sync interval) are now also saved to a file in the app data folder: kept only in the webview storage, they could be lost when toodly was closed.
 - The *Password vault* switch now stays on after closing and reopening toodly: it is also saved to a file in the app data folder, not only in the webview storage. If nothing was saved yet and a vault already exists, the *Vault password* entry is shown.
+- Sync: after pairing, the phone could look empty because the PC's data arrived as a separate set while the empty first-run set stayed open. The phone now opens the PC's set by itself, and an unused empty set is no longer copied to the PC.
 
 ## [1.4.0] - 2026-11-28
 

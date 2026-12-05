@@ -1,6 +1,7 @@
 /** Come si guarda il vault su questo dispositivo: sezioni chiuse, ordinamento, segnalazioni ignorate. Solo id, mai segreti. */
-import { DEFAULT_SORT, SORT_KEYS, ignoreMark, nextSort, type VaultSort, type VaultSortKey } from './vaultview';
+import { ignoreMark, nextSort, parseView, viewState, type VaultSortKey, type VaultViewState } from './vaultview';
 import type { VaultAuditFinding } from './vault';
+import { loadFilePref, saveFilePref } from './filepref';
 
 const KEY_CLOSED = 'toodly.vaultClosed';
 const KEY_SORT = 'toodly.vaultSort';
@@ -13,45 +14,49 @@ function read(key: string): unknown {
 		return null;
 	}
 }
-function write(key: string, v: unknown) {
+const hasLocal = () => [KEY_CLOSED, KEY_SORT, KEY_IGNORED].some((k) => read(k) !== null);
+
+export const vaultPrefs = $state<VaultViewState>(viewState(read(KEY_CLOSED), read(KEY_SORT), read(KEY_IGNORED)));
+
+let changes = 0;
+function save() {
+	changes++;
+	const { closed, sort, ignored } = vaultPrefs;
 	try {
-		localStorage.setItem(key, JSON.stringify(v));
+		localStorage.setItem(KEY_CLOSED, JSON.stringify(closed));
+		localStorage.setItem(KEY_SORT, JSON.stringify(sort));
+		localStorage.setItem(KEY_IGNORED, JSON.stringify(ignored));
 	} catch {}
+	saveFilePref('vault-view', JSON.stringify({ closed, sort, ignored }));
 }
 
-function loadClosed(): string[] {
-	const v = read(KEY_CLOSED);
-	return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : [];
-}
-function loadSort(): VaultSort {
-	const v = read(KEY_SORT) as VaultSort | null;
-	return v && SORT_KEYS.includes(v.key) && (v.dir === 1 || v.dir === -1) ? { key: v.key, dir: v.dir } : DEFAULT_SORT;
-}
-function loadIgnored(): Record<string, string> {
-	const v = read(KEY_IGNORED);
-	return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, string>) : {};
-}
-
-export const vaultPrefs = $state({ closed: loadClosed(), sort: loadSort(), ignored: loadIgnored() });
+// all'avvio il file prevale sul localStorage; se non c'è ancora, ci si copia quanto già salvato
+const before = changes;
+void loadFilePref('vault-view').then((text) => {
+	if (changes !== before) return; // nel frattempo l'utente ha già scelto
+	const saved = parseView(text);
+	if (saved) Object.assign(vaultPrefs, saved);
+	else if (hasLocal()) save();
+});
 
 export function setClosed(ids: string[]) {
 	vaultPrefs.closed = ids;
-	write(KEY_CLOSED, ids);
+	save();
 }
 export function toggleClosed(id: string) {
 	setClosed(vaultPrefs.closed.includes(id) ? vaultPrefs.closed.filter((x) => x !== id) : [...vaultPrefs.closed, id]);
 }
 export function sortBy(key: VaultSortKey) {
 	vaultPrefs.sort = nextSort(vaultPrefs.sort, key);
-	write(KEY_SORT, vaultPrefs.sort);
+	save();
 }
 export function ignoreFinding(f: VaultAuditFinding) {
 	vaultPrefs.ignored = { ...vaultPrefs.ignored, [f.id]: ignoreMark(f) };
-	write(KEY_IGNORED, vaultPrefs.ignored);
+	save();
 }
 export function restoreFinding(id: string) {
 	const { [id]: _, ...rest } = vaultPrefs.ignored;
 	void _;
 	vaultPrefs.ignored = rest;
-	write(KEY_IGNORED, rest);
+	save();
 }

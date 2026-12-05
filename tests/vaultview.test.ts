@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { sortEntries, nextSort, issuesOf, ignoreMark, isIgnored, shortUrl } from '../src/lib/vaultview';
+import { sortEntries, nextSort, issuesOf, ignoreMark, isIgnored, shortUrl, parseView } from '../src/lib/vaultview';
 import type { VaultAuditFinding, VaultHeader } from '../src/lib/vault';
 
 const h = (title: string, username: string, updated_at: string): VaultHeader => ({ id: title, kind: 'entry', title, username, url: '', parent_id: null, icon: null, expires_at: null, favorite: false, has_totp: false, created_at: updated_at, updated_at });
@@ -28,5 +28,18 @@ describe('vault list', () => {
 		expect(isIgnored(f, undefined)).toBe(false);
 		expect(isIgnored({ ...f, since: 't1' }, mark)).toBe(false);
 		expect(isIgnored({ ...f, reused: ['y'] }, mark)).toBe(false);
+	});
+});
+
+describe('saved view', () => {
+	it('reads back what was closed and how it was sorted', () => {
+		const text = JSON.stringify({ closed: [':favorites', 'g1'], sort: { key: 'url', dir: -1 }, ignored: { a: 'x|weak' } });
+		expect(parseView(text)).toEqual({ closed: [':favorites', 'g1'], sort: { key: 'url', dir: -1 }, ignored: { a: 'x|weak' } });
+	});
+	it('drops what is not valid and refuses unreadable files', () => {
+		expect(parseView('{"closed":[1,"a"],"sort":{"key":"boh","dir":1},"ignored":[]}')).toEqual({ closed: ['a'], sort: { key: 'title', dir: 1 }, ignored: {} });
+		expect(parseView(null)).toBeNull();
+		expect(parseView('{tronc')).toBeNull();
+		expect(parseView('[1]')).toBeNull();
 	});
 });

@@ -1,13 +1,15 @@
 <script lang="ts">
-	import { onDestroy, untrack } from 'svelte';
+	import { onDestroy, tick, untrack } from 'svelte';
 	import { Switch } from 'bits-ui';
-	import { RefreshCw, QrCode, Trash2, Link, Copy, ScanLine } from '@lucide/svelte';
+	import { RefreshCw, QrCode, Trash2, Link, Copy, ScanLine, CircleCheck, TriangleAlert } from '@lucide/svelte';
 	import { scan, Format, checkPermissions, requestPermissions } from '@tauri-apps/plugin-barcode-scanner';
 	import { t as tt } from '../i18n.svelte';
-	import { showToast, askConfirm } from '../nav.svelte';
+	import { showToast, askConfirm, ui } from '../nav.svelte';
 	import { isMobile } from '../platform';
 	import { vaultApi } from '../vault';
-	import { syncApi, syncAll, sync, refreshSync, type SyncStatus, type PairingInfo } from '../sync.svelte';
+	import { syncApi, syncAll, sync, refreshSync, checkLinks, setSyncEvery, type SyncStatus, type PairingInfo } from '../sync.svelte';
+	import { seenRecently, SYNC_EVERY } from '../syncstatus';
+	import Select from './Select.svelte';
 
 	let { active = false }: { active?: boolean } = $props();
 	let st = $state<SyncStatus | null>(null);
@@ -18,6 +20,11 @@
 	let name = $state('');
 	let err = $state('');
 	let timer: ReturnType<typeof setInterval> | undefined;
+	/** esito dell'ultimo abbinamento, mostrato finché le impostazioni restano aperte */
+	let done = $state<{ ok: boolean; text: string } | null>(null);
+	let clock = $state(Date.now());
+	let root = $state<HTMLElement>();
+	let pairingSince = 0;
 
 	async function load() {
 		st = await refreshSync();
@@ -25,8 +32,44 @@
 	}
 	// ogni volta che la finestra delle impostazioni si apre si rilegge lo stato
 	$effect(() => {
-		if (active) untrack(load);
-		else stopPairing(false);
+		if (!active) {
+			stopPairing(false);
+			done = null;
+			return;
+		}
+		untrack(async () => {
+			await load();
+			// aperte dall'indicatore: si va direttamente a questa sezione
+			if (ui.settingsSection === 'sync') {
+				ui.settingsSection = null;
+				await tick();
+				root?.scrollIntoView({ block: 'start' });
+			}
+			await checkLinks();
+		});
+		const every = setInterval(() => (clock = Date.now()), 15_000);
+		return () => clearInterval(every);
+	});
+	// una sincronizzazione automatica avvenuta a impostazioni aperte aggiorna l'ora mostrata
+	$effect(() => {
+		void sync.lastSync;
+		untrack(() => {
+			if (active && st) void refreshSync().then((s) => (st = s ?? st));
+		});
+	});
+	const everyOptions = $derived(SYNC_EVERY.map((n) => ({ value: String(n), label: n === 0 ? tt('Disattivata') : n === 1 ? tt('Ogni minuto') : tt('Ogni {n} minuti', { n }) })));
+	// un dispositivo si è fatto vivo: si rilegge l'elenco e, se era in corso un abbinamento, lo si dichiara riuscito
+	$effect(() => {
+		void sync.peerTick;
+		untrack(() => {
+			if (!active || !sync.peerTick) return;
+			clock = Date.now();
+			if (pairing && sync.paired && sync.paired.at >= pairingSince) {
+				stopPairing(false);
+				done = { ok: true, text: tt('«{n}» è collegato. Sul telefono la sincronizzazione parte da sola.', { n: sync.paired.name }) };
+			}
+			void refreshSync().then((s) => (st = s ?? st));
+		});
 	});
 	onDestroy(() => stopPairing(false));
 
@@ -66,6 +109,8 @@
 
 	async function startPairing() {
 		err = '';
+		done = null;
+		pairingSince = Date.now();
 		try {
 			pairing = await syncApi.pairingStart(host.trim() || undefined);
 			left = pairing.expires_in;
@@ -116,6 +161,7 @@
 
 	async function pair() {
 		err = '';
+		done = null;
 		try {
 			const id = await syncApi.pair(code.trim());
 			code = '';
@@ -123,7 +169,10 @@
 			showToast(tt('Abbinato. Sincronizzo…'));
 			await syncAll(true);
 			await load();
-			void id;
+			const n = st?.remotes.find((r) => r.id === id)?.name ?? 'PC';
+			done = sync.lastError
+				? { ok: false, text: tt('Abbinato a «{n}», ma la prima sincronizzazione non è riuscita. Controlla che toodly sia aperto sul PC e premi «Sincronizza ora».', { n }) }
+				: { ok: true, text: tt('Collegato a «{n}»: i dati sono sincronizzati.', { n }) };
 		} catch (e) {
 			err = String(e);
 		}
@@ -166,9 +215,20 @@
 		});
 	}
 	const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : tt('mai'));
+	function linkText(id: string, last: string | null): string {
+		const l = sync.links[id];
+		if (l?.state === 'checking') return tt('Verifica del collegamento…');
+		if (l?.state === 'ok') return tt('Collegato: il PC risponde');
+		if (l?.state === 'error') return l.error.includes('non autorizzato') ? tt('Non più autorizzato: ripeti l\'abbinamento') : tt('Non raggiungibile: PC spento, toodly chiuso o rete diversa');
+		return last ? tt('Abbinato') : tt('Abbinato, non ancora sincronizzato');
+	}
+	function linkDot(id: string): string {
+		const s = sync.links[id]?.state;
+		return s === 'ok' ? 'bg-emerald-500' : s === 'error' ? 'bg-p3' : 'bg-faint';
+	}
 </script>
 
-<section class="space-y-3">
+<section class="scroll-mt-2 space-y-3" bind:this={root}>
 	<h4 class="mb-2.5 border-b border-border pb-1 text-[11.5px] font-semibold tracking-wider text-accent uppercase">{tt('Sincronizzazione')}</h4>
 	<p class="text-[12px] text-muted">
 		{isMobile
@@ -242,13 +302,26 @@
 				<div class="space-y-1">
 					<div class="text-[12px] font-medium text-muted">{tt('Dispositivi abbinati')}</div>
 					{#each st.peers as p (p.id)}
+						{@const recent = seenRecently(p.last_seen, clock)}
 						<div class="flex items-center gap-2 rounded-lg bg-hover px-3 py-1.5">
-							<span class="flex-1 truncate">{p.name}</span>
+							<span class="size-2.5 shrink-0 rounded-full {recent ? 'bg-emerald-500' : 'bg-faint'}" aria-hidden="true"></span>
+							<div class="min-w-0 flex-1">
+								<div class="truncate">{p.name}</div>
+								<div class="text-[11.5px] text-muted">{recent ? tt('Attivo da poco') : tt('Abbinato')} · {tt('ultimo contatto')}: {fmt(p.last_seen)}</div>
+							</div>
 							<button class="icon-btn" aria-label={tt('Rimuovi')} onclick={() => forgetPeer(p.id, p.name)}><Trash2 size={14} /></button>
 						</div>
 					{/each}
+					<p class="text-[11.5px] text-muted">{tt('La sincronizzazione parte dal telefono: si fa da lì, con «Sincronizza ora».')}</p>
 				</div>
 			{/if}
+		{/if}
+
+		{#if done}
+			<div class="flex items-start gap-2 rounded-lg border px-3 py-2 text-[12.5px] {done.ok ? 'border-emerald-500' : 'border-p2'}" role="status">
+				{#if done.ok}<CircleCheck size={16} class="mt-px shrink-0 text-emerald-500" />{:else}<TriangleAlert size={16} class="mt-px shrink-0 text-p2" />{/if}
+				<span>{done.text}</span>
+			</div>
 		{/if}
 
 		<div class="space-y-2">
@@ -257,13 +330,21 @@
 				<div class="flex flex-wrap items-center gap-2 rounded-lg bg-hover px-3 py-1.5">
 					<div class="min-w-[8rem] flex-1">
 						<div class="truncate">{r.name}</div>
+						<div class="flex items-center gap-1.5 text-[12px]"><span class="size-2.5 shrink-0 rounded-full {linkDot(r.id)}" aria-hidden="true"></span>{linkText(r.id, r.last_sync)}</div>
 						<div class="text-[11.5px] text-muted">{tt('Ultima sincronizzazione')}: {fmt(r.last_sync)}</div>
 					</div>
-					<button class="btn" disabled={sync.busy} onclick={now}><RefreshCw size={14} class={sync.busy ? 'animate-spin' : ''} />{tt('Sincronizza ora')}</button>
+					<button class="btn {isMobile ? 'btn-primary order-last h-11 w-full justify-center' : ''}" disabled={sync.busy} onclick={now}><RefreshCw size={14} class={sync.busy ? 'animate-spin' : ''} />{tt('Sincronizza ora')}</button>
 					<button class="icon-btn" aria-label={tt('Scollega')} onclick={() => forgetRemote(r.id, r.name)}><Trash2 size={14} /></button>
 				</div>
 			{/each}
 			{#if isMobile}
+				<div class="flex items-center gap-3 py-1">
+					<div class="flex-1">
+						<div class="font-medium">{tt('Sincronizzazione automatica')}</div>
+						<div class="text-[12px] text-muted">{tt('Mentre toodly è aperto. Si sincronizza comunque all\'avvio e quando torni sull\'app.')}</div>
+					</div>
+					<Select class="w-40" value={String(sync.every)} options={everyOptions} onchange={(v) => setSyncEvery(Number(v))} />
+				</div>
 				<button class="btn btn-primary w-full justify-center" onclick={scanQr}><ScanLine size={15} />{tt('Scansiona il QR del PC')}</button>
 			{/if}
 			<div class="flex items-end gap-2">

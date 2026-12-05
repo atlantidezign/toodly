@@ -1,5 +1,6 @@
 mod attachments;
 mod backup;
+mod prefs;
 mod sync;
 mod vault;
 mod windows;
@@ -234,6 +235,9 @@ pub fn run() {
             set_language,
             get_vault_visible,
             set_vault_visible,
+            prefs::get_local_pref,
+            prefs::set_local_pref,
+            prefs::clear_local_prefs,
             attachments::add_attachment,
             attachments::delete_attachment_file,
             attachments::delete_task_attachments,
@@ -274,6 +278,7 @@ pub fn run() {
             sync::commands::sync_pairing_cancel,
             sync::commands::sync_pair,
             sync::commands::sync_now,
+            sync::commands::sync_ping,
             sync::commands::sync_forget_peer,
             sync::commands::sync_forget_remote,
             sync::commands::sync_set_device_name,

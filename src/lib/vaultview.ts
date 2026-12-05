@@ -54,3 +54,30 @@ export function isIgnored(f: VaultAuditFinding, mark: string | undefined): boole
 	const known = kinds.split(',');
 	return since === f.since && issuesOf(f).every((k) => known.includes(k));
 }
+
+/** Come si guarda il vault: sezioni chiuse, ordinamento, segnalazioni ignorate. */
+export interface VaultViewState {
+	closed: string[];
+	sort: VaultSort;
+	ignored: Record<string, string>;
+}
+
+/** Ricostruisce lo stato da quanto salvato, scartando ciò che non è valido. */
+export function viewState(closed: unknown, sort: unknown, ignored: unknown): VaultViewState {
+	const s = sort as VaultSort | null | undefined;
+	return {
+		closed: Array.isArray(closed) ? closed.filter((x): x is string => typeof x === 'string') : [],
+		sort: s && SORT_KEYS.includes(s.key) && (s.dir === 1 || s.dir === -1) ? { key: s.key, dir: s.dir } : DEFAULT_SORT,
+		ignored: ignored && typeof ignored === 'object' && !Array.isArray(ignored) ? (Object.fromEntries(Object.entries(ignored).filter(([, v]) => typeof v === 'string')) as Record<string, string>) : {}
+	};
+}
+
+/** Testo del file → stato; null se non è leggibile. */
+export function parseView(text: string | null): VaultViewState | null {
+	try {
+		const v = JSON.parse(text ?? 'null');
+		return v && typeof v === 'object' && !Array.isArray(v) ? viewState(v.closed, v.sort, v.ignored) : null;
+	} catch {
+		return null;
+	}
+}

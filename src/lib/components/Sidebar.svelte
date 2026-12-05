@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { Sun, CalendarRange, Flag, Layers, Plus, Settings, AppWindow, Filter as FilterIcon, FilterX, FileDown, Pencil, ListPlus, ChartColumn, Hash, Lock } from '@lucide/svelte';
-	import { t } from '../i18n.svelte';
+	import { Sun, CalendarRange, Flag, Layers, Plus, Settings, AppWindow, Filter as FilterIcon, FilterX, FileDown, Pencil, ListPlus, ChartColumn, Hash, Lock, Database, RefreshCw, ChevronRight } from '@lucide/svelte';
+	import { t, locale } from '../i18n.svelte';
 	import MoneyChip from './MoneyChip.svelte';
 	import { ecoShow, sumOf } from '../economy.svelte';
 	import { store } from '../store.svelte';
@@ -12,6 +12,23 @@
 	import { panel } from '../layoutui.svelte';
 
 	let { mobile = false }: { mobile?: boolean } = $props();
+	import { sync, syncAll } from '../sync.svelte';
+	import SyncIndicator from './SyncIndicator.svelte';
+	import { listDatasets } from '../datasets';
+
+	function stamp(iso: string): string {
+		const d = new Date(iso);
+		const time = d.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
+		return d.toDateString() === new Date().toDateString() ? time : `${d.toLocaleDateString(locale())} ${time}`;
+	}
+
+	// telefono: nome del set aperto (si cambia da qui) e sincronizzazione a portata di mano
+	let setName = $state('');
+	$effect(() => {
+		const id = ui.datasetId;
+		void ui.dataOpen;
+		if (mobile) listDatasets().then((l) => (setName = l.find((d) => d.id === id)?.name ?? '')).catch(() => {});
+	});
 	import { uiprefs } from '../uiprefs.svelte';
 
 	const smart = [
@@ -126,6 +143,28 @@
 			{@render item('filter:' + f.id, f.name, null, FilterIcon, () => (ui.filterEditor = f.id), true)}
 		{/each}
 	</div>
+
+	{#if mobile}
+		<div class="space-y-1 border-t border-border p-2">
+			<button class="flex min-h-11 w-full items-center gap-2.5 rounded-lg px-2.5 text-left hover:bg-hover" onclick={() => (ui.dataOpen = true)}>
+				<Database size={17} class="shrink-0 text-accent" />
+				<span class="min-w-0 flex-1">
+					<span class="block text-[11px] text-muted">{t('Set di dati')}</span>
+					<span class="block truncate font-medium">{setName}</span>
+				</span>
+				<ChevronRight size={16} class="shrink-0 text-faint" />
+			</button>
+			{#if sync.remotes > 0}
+				<button class="btn btn-primary h-11 w-full justify-center" disabled={sync.busy} onclick={() => syncAll(true)}>
+					<RefreshCw size={16} class={sync.busy ? 'animate-spin' : ''} />{t('Sincronizza ora')}
+				</button>
+				<p class="px-1 text-center text-[11.5px] text-muted">{t('Ultima sincronizzazione')}: {sync.lastSync ? stamp(sync.lastSync) : t('mai')}</p>
+				{#if sync.lastError}<p class="px-1 text-center text-[11.5px] text-p3">{t('Ultimo tentativo non riuscito')}</p>{/if}
+			{/if}
+		</div>
+	{/if}
+
+	{#if !mobile}<SyncIndicator />{/if}
 
 	<div class="flex items-center gap-1 border-t border-border p-2">
 		{#if mobile}<span class="flex-1"></span>{:else}<button class="btn btn-ghost flex-1 justify-start" onclick={() => openWindow()} title={t('Apri una nuova finestra (Ctrl+N)')}>

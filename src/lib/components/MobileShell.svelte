@@ -13,10 +13,13 @@
 	import { MOBILE_MODES } from '../platform';
 	import { mIn, mOut } from '../motion';
 	import { sync, syncAll } from '../sync.svelte';
+	import { overallLink } from '../syncstatus';
 	import { vaultNav } from '../vault.svelte';
 
 	let { children }: { children: Snippet } = $props();
 	let drawer = $state(false);
+	const link = $derived(overallLink(sync.remoteIds, sync.links));
+	const syncLabel = $derived(t('Sincronizza ora') + (link === 'ok' ? ' · ' + t('ultima riuscita') : link === 'error' ? ' · ' + t('PC non raggiungibile') : ''));
 
 	const tabs = [
 		{ id: 'list', label: 'Lista', icon: ListIcon },
@@ -72,7 +75,10 @@
 		<button class="icon-btn size-11" aria-label={t('Menu')} onclick={() => (drawer = true)}><Menu size={22} /></button>
 		<h1 class="min-w-0 flex-1 truncate px-1 text-[17px] font-semibold tracking-tight">{title}</h1>
 		{#if sync.remotes > 0}
-			<button class="icon-btn size-11" aria-label={t('Sincronizza ora')} disabled={sync.busy} onclick={() => syncAll(true)}><RefreshCw size={19} class={sync.busy ? 'animate-spin' : ''} /></button>
+			<button class="icon-btn relative size-11" aria-label={syncLabel} disabled={sync.busy} onclick={() => syncAll(true)}>
+				<RefreshCw size={19} class={sync.busy ? 'animate-spin' : ''} />
+				{#if link && !sync.busy}<span class="absolute top-2 right-2 size-2.5 rounded-full border-2 border-panel {link === 'ok' ? 'bg-emerald-500' : 'bg-p3'}" aria-hidden="true"></span>{/if}
+			</button>
 		{/if}
 		{#if nav.scope !== 'vault'}<button class="icon-btn size-11" aria-label={t('Cerca')} onclick={() => (ui.searchOpen = true)}><Search size={20} /></button>{/if}
 	</header>
