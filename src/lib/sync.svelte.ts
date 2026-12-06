@@ -10,6 +10,7 @@ import { listDatasets, assignDataset, deleteDataset } from './datasets';
 import { go } from './nav.svelte';
 import { setToOpen, parseEvery, autoDue } from './syncstatus';
 import { loadFilePref, saveFilePref } from './filepref';
+import { ensureLocalNetwork } from './localnet';
 
 export interface SyncPeer {
 	id: string;
@@ -181,6 +182,8 @@ async function showArrivedData(stores: StoreSummary[]): Promise<string | null> {
 	return sets.find((d) => d.id === pick.open)?.name ?? stores.find((s) => s.id === pick.open)?.name ?? null;
 }
 
+export const LOCAL_NET_DENIED = 'Serve il permesso di accedere alla rete locale: Impostazioni di Android → App → toodly → Autorizzazioni → Dispositivi nelle vicinanze.';
+
 /** Sincronizza con tutti i dispositivi abbinati. `manual`: mostra l'esito; altrimenti tace se va storto (rete assente, PC spento…). */
 export async function syncAll(manual: boolean): Promise<void> {
 	if (sync.busy) return;
@@ -191,6 +194,7 @@ export async function syncAll(manual: boolean): Promise<void> {
 	const vaultBefore = sync.vault;
 	let current = '';
 	try {
+		if (!(await ensureLocalNetwork(manual))) throw new Error(t(LOCAL_NET_DENIED));
 		let applied = 0;
 		const arrived: StoreSummary[] = [];
 		for (const r of s.remotes) {

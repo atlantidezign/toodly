@@ -133,6 +133,7 @@
 		const key = (e: KeyboardEvent) => {
 			if (nav.quick) return;
 			const mod = e.ctrlKey || e.metaKey;
+			const inVault = nav.scope === 'vault' && uiprefs.showVault; // niente ricerca/annulla dei task
 			const tgt = e.target as HTMLElement;
 			const typing = !!tgt.closest?.('input, textarea, select, [contenteditable]');
 			const overlay = !!document.querySelector('[role=menu],[role=listbox],[role=dialog]');
@@ -169,12 +170,12 @@
 			if (mod && e.shiftKey && e.key.toLowerCase() === 'i') {
 				e.preventDefault();
 				ui.bulkOpen = true;
-			} else if (mod && !e.altKey && (e.key.toLowerCase() === 'z' || e.key.toLowerCase() === 'y') && !(e.target as HTMLElement).closest('input, textarea, [contenteditable]')) {
+			} else if (!inVault && mod && !e.altKey && (e.key.toLowerCase() === 'z' || e.key.toLowerCase() === 'y') && !(e.target as HTMLElement).closest('input, textarea, [contenteditable]')) {
 				// annulla / ripeti (nei campi di testo resta l'annulla del testo)
 				e.preventDefault();
 				if (e.key.toLowerCase() === 'y' || e.shiftKey) store.redo();
 				else store.undo();
-			} else if (mod && !e.shiftKey && e.key.toLowerCase() === 'k') {
+			} else if (!inVault && mod && !e.shiftKey && e.key.toLowerCase() === 'k') {
 				e.preventDefault();
 				ui.searchOpen = !ui.searchOpen;
 			} else if (mod && e.key.toLowerCase() === 'n') {

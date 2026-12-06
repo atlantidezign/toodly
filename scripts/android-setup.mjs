@@ -1,5 +1,6 @@
 // Personalizza il progetto Android generato da `npm run tauri android init` (src-tauri/gen/ è ignorato da git
-// e viene ricreato da quel comando): icone dell'app, schermata protetta per il vault e niente backup su Google.
+// e viene ricreato da quel comando): icone dell'app, schermata protetta per il vault, niente backup su Google
+// e regole R8 per le build di release.
 // Si esegue dopo ogni `tauri android init`:   npm run android:setup
 // È idempotente: si può rilanciare senza danni.
 import { cpSync, existsSync, readFileSync, writeFileSync, readdirSync, statSync } from 'node:fs';
@@ -36,13 +37,19 @@ writeFileSync(
 	mainPath,
 	`package ${pkg}
 
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 
 class MainActivity : TauriActivity() {
+  @Volatile var localNetworkAnswered = true
+  val localNetworkRequest = registerForActivityResult(ActivityResultContracts.RequestPermission()) { localNetworkAnswered = true }
+
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
@@ -51,6 +58,25 @@ class MainActivity : TauriActivity() {
   override fun onWebViewCreate(webView: WebView) {
     super.onWebViewCreate(webView)
     webView.addJavascriptInterface(SecureBridge(this), "ToodlySecure")
+    webView.addJavascriptInterface(LocalNetworkBridge(this), "ToodlyLocalNet")
+  }
+}
+
+/** Da Android 17 per raggiungere il PC in rete locale serve un permesso dato dall'utente: senza, la connessione scade. */
+class LocalNetworkBridge(private val activity: MainActivity) {
+  private val permission = "android.permission.ACCESS_LOCAL_NETWORK"
+
+  @JavascriptInterface
+  fun granted(): Boolean =
+    Build.VERSION.SDK_INT < 37 || activity.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+
+  @JavascriptInterface
+  fun answered(): Boolean = activity.localNetworkAnswered
+
+  @JavascriptInterface
+  fun request() {
+    activity.localNetworkAnswered = false
+    activity.runOnUiThread { activity.localNetworkRequest.launch(permission) }
   }
 }
 
@@ -75,4 +101,23 @@ if (!man.includes('android:allowBackup')) {
 	man = man.replace('<application', '<application\n        android:allowBackup="false"');
 	writeFileSync(manPath, man);
 }
-console.log('manifest aggiornato (allowBackup=false)');
+// Android 17: permesso per la sincronizzazione in rete locale (richiesto all'utente da MainActivity)
+man = readFileSync(manPath, 'utf8');
+if (!man.includes('ACCESS_LOCAL_NETWORK')) {
+	man = man.replace('<application', '<uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />\n\n    <application');
+	writeFileSync(manPath, man);
+}
+console.log('manifest aggiornato (allowBackup=false, rete locale)');
+
+// 4. R8 (build di release): regole in più; Gradle include tutti i file *.pro della cartella `app`
+writeFileSync(
+	join(tauri, 'gen', 'android', 'app', 'proguard-toodly.pro'),
+	`# toodly: scritto da scripts/android-setup.mjs.
+# ML Kit (lettura dei QR) crea queste classi per riflessione: R8, nelle build di release, ne toglieva
+# il costruttore e l'app si chiudeva appena aperta la fotocamera.
+-keep class * implements com.google.firebase.components.ComponentRegistrar {
+    public <init>();
+}
+`
+);
+console.log('regole R8 scritte (proguard-toodly.pro)');

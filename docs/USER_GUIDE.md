@@ -33,7 +33,7 @@ If you already have several data sets, toodly asks which one to open in each new
 
 ## 2. The window
 
-- **Sidebar (left)**: smart views (*Today*, *Next 7 days*, *Important*, *All tasks*), your **Lists**, your **Filters**, and the buttons for settings, a new window and bulk import. Drag the thin line between the sidebar and the main area to resize it (double-click to reset). Each window remembers its own sidebar width.
+- **Sidebar (left)**: smart views (*Today*, *Next 7 days*, *Important*, *All tasks*), your **Lists**, your **Filters**, the buttons for bulk import and statistics and, at the bottom, *Settings* and *New window*. Drag the thin line between the sidebar and the main area to resize it (double-click to reset). Each window remembers its own sidebar width.
 - **Header**: the view switcher (*List*, *Kanban*, *Calendar*, *Gantt*, *Graph*, *Orbit*, *Metro*, *Cork*, *Road*, *Matrix*, *Mosaic*, *Ridge*, *Grove*, *Slot*; only the icon is always visible, the name shows for the active view or on hover), sorting and grouping options, and the calendar navigation.
 - **Main area**: your tasks in the selected view.
 - **Detail panel (right)**: opens when you click a task. Click outside it, or press **Esc**, to close it.
@@ -437,7 +437,7 @@ Open **Settings** from the sidebar.
 - **Undo**: `Ctrl+Z` reverts the last operations, even deletions; right after deleting you can click *Undo* in the notice. `Ctrl+Y` redoes.
 - **Reminders**: open a task and choose *Reminder* (it needs a due date; without a start time the default time from Settings is used). Allow notifications if the system asks. Notifications arrive while toodly is running, also in the tray.
 - **Icon counter**: the toodly icon in the taskbar shows a small circle with the number of open tasks that are overdue or due today, summed over all your data sets (in the toodly purple). It updates every minute and after each change; turn it off in Settings → Reminders. On Windows it is a taskbar overlay, on macOS and Linux the badge count.
-- **Statistics**: the chart icon at the bottom of the sidebar.
+- **Statistics**: the chart icon in the sidebar, below *Filters*.
 - **Tour**: Settings → *Getting started* shows the welcome tour again.
 
 ### Tags and recurrence

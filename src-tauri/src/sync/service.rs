@@ -863,14 +863,14 @@ impl Service {
 
 /// Prova gli indirizzi uno dopo l'altro: il primo che risponde vince.
 fn call_any(hosts: &[String], port: u16, fp: &str, req: &Value) -> Result<Value, String> {
-    let mut last = "nessun indirizzo".to_string();
+    let mut errors: Vec<String> = Vec::new();
     for h in hosts {
         match net::request(h, port, fp, req, Duration::from_secs(4)) {
             Ok(v) => return Ok(v),
-            Err(e) => last = format!("{h}: {e}"),
+            Err(e) => errors.push(format!("{h}:{port}: {e}")),
         }
     }
-    Err(format!("PC non raggiungibile ({last})"))
+    Err(format!("PC non raggiungibile ({})", if errors.is_empty() { "nessun indirizzo".to_string() } else { errors.join("; ") }))
 }
 
 #[cfg(test)]

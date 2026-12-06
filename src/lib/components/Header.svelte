@@ -118,20 +118,23 @@
 			</div>
 		{/if}
 
-		<div class="flex items-center gap-1 border-l border-border pl-2">
-			<span class="mr-1 flex min-w-[92px] items-center justify-end gap-1 text-[11.5px]" aria-live="polite">
-				{#if store.saveError}
-					<span class="flex items-center gap-1 text-p3"><CircleAlert size={13} />{t('Errore di salvataggio')}</span>
-				{:else if store.saving > 0}
-					<span class="flex items-center gap-1 text-muted"><LoaderCircle size={13} class="animate-spin" />{t('Salvataggio…')}</span>
-				{:else if justSaved}
-					<span class="flex items-center gap-1 text-faint"><Check size={13} />{t('Salvato')}</span>
-				{/if}
-			</span>
-			<button class="icon-btn" title={t('Cerca') + ' (Ctrl+K)'} aria-label={t('Cerca')} onclick={() => (ui.searchOpen = true)}><Search size={15} /></button>
-			<button class="icon-btn" title={t('Annulla azione') + ' (Ctrl+Z)'} aria-label={t('Annulla azione')} disabled={!store.undoStack.length} onclick={() => store.undo()}><Undo2 size={15} /></button>
-			<button class="icon-btn" title={t('Ripeti') + ' (Ctrl+Shift+Z)'} aria-label={t('Ripeti')} disabled={!store.redoStack.length} onclick={() => store.redo()}><Redo2 size={15} /></button>
-		</div>
+		{#if !isVault}
+			<!-- salvataggio, ricerca, annulla e ripeti riguardano solo i task -->
+			<div class="flex items-center gap-1 border-l border-border pl-2">
+				<span class="mr-1 flex min-w-[92px] items-center justify-end gap-1 text-[11.5px]" aria-live="polite">
+					{#if store.saveError}
+						<span class="flex items-center gap-1 text-p3"><CircleAlert size={13} />{t('Errore di salvataggio')}</span>
+					{:else if store.saving > 0}
+						<span class="flex items-center gap-1 text-muted"><LoaderCircle size={13} class="animate-spin" />{t('Salvataggio…')}</span>
+					{:else if justSaved}
+						<span class="flex items-center gap-1 text-faint"><Check size={13} />{t('Salvato')}</span>
+					{/if}
+				</span>
+				<button class="icon-btn" title={t('Cerca') + ' (Ctrl+K)'} aria-label={t('Cerca')} onclick={() => (ui.searchOpen = true)}><Search size={15} /></button>
+				<button class="icon-btn" title={t('Annulla azione') + ' (Ctrl+Z)'} aria-label={t('Annulla azione')} disabled={!store.undoStack.length} onclick={() => store.undo()}><Undo2 size={15} /></button>
+				<button class="icon-btn" title={t('Ripeti') + ' (Ctrl+Shift+Z)'} aria-label={t('Ripeti')} disabled={!store.redoStack.length} onclick={() => store.redo()}><Redo2 size={15} /></button>
+			</div>
+		{/if}
 	</div>
 </header>
 

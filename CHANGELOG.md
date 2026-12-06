@@ -7,6 +7,8 @@ The section of the version being released is used as the text of the GitHub rele
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-06
+
 ### Added
 - Password vault: **Password check**. It flags *reused* (red), *weak* (orange) and *predictable* (blue: the password contains the site name or is built like other ones, e.g. `site123abc`) passwords with icons in the list, a view of the flagged entries and an explanation in the entry panel. It runs in Rust on the device. Warnings are only suggestions: they can be ignored per entry and return if the password changes.
 - Password vault (desktop): **quick copy** of user name and password and *open URL* on each row, **sortable columns**, and *Collapse all* / *Expand all* buttons.
@@ -17,12 +19,17 @@ The section of the version being released is used as the text of the GitHub rele
 - Sync (phone): **Sync now** button and the current **data set** (tap to switch) at the bottom of the side menu.
 
 ### Changed
+- Sidebar: the *add several tasks from text* and *Statistics* buttons moved below *Filters*; *Settings* is now a full-width button with its label, above *New window*; light separator lines mark the sections, and the one under the logo lines up with the title bar.
+- The *Vault password* entry moved to the bottom of the sidebar, after *Filters*, below a separator line.
+- In the vault the title bar no longer shows the task tools (save status, search, undo, redo), and `Ctrl+K`, `Ctrl+Z` and `Ctrl+Y` do nothing there.
 - Password vault (desktop): the list shows one row per entry with aligned columns (title, user name, URL, modified, group). The phone keeps the two-line layout.
 - Password vault: *Address* is now called **URL**; in the entry panel it sits under the password and is listed even when empty.
 - Password vault: group names use the accent colour and the *Favourites* label the colour of the stars.
 - Sync: default device names now tell devices apart (*PC* plus the computer name, *Phone* plus the model). Names assigned automatically by earlier versions are updated; names you typed are kept. A changed name reaches the other device at the next contact.
 
 ### Fixed
+- Android 17: pairing and sync timed out although the PC was reachable, because toodly did not declare or ask for the local network permission. The phone now asks for it (*Nearby devices*) when you pair or sync; the *PC unreachable* error lists every address and port tried.
+- Android release builds: the app closed as soon as the camera opened to scan a QR code (pairing and two-factor codes); the code shrinker was removing classes needed by the barcode reader.
 - Password vault: closed groups, sort order and ignored warnings (and the sync interval) are now also saved to a file in the app data folder: kept only in the webview storage, they could be lost when toodly was closed.
 - The *Password vault* switch now stays on after closing and reopening toodly: it is also saved to a file in the app data folder, not only in the webview storage. If nothing was saved yet and a vault already exists, the *Vault password* entry is shown.
 - Sync: after pairing, the phone could look empty because the PC's data arrived as a separate set while the empty first-run set stayed open. The phone now opens the PC's set by itself, and an unused empty set is no longer copied to the PC.
@@ -143,7 +150,9 @@ The section of the version being released is used as the text of the GitHub rele
 ### Added
 - First public version: tasks, sub-tasks, dependencies, lists, groups, filters, List / Kanban / Calendar views, multi-window data sets, tray, Quick Add, backup and restore, Italian and English UI.
 
-[Unreleased]: https://github.com/atlantidezign/toodly/compare/v1.3.6...HEAD
+[Unreleased]: https://github.com/atlantidezign/toodly/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/atlantidezign/toodly/compare/v1.4.0...v1.5.0
+[1.4.0]: https://github.com/atlantidezign/toodly/compare/v1.3.6...v1.4.0
 [1.3.6]: https://github.com/atlantidezign/toodly/compare/v1.3.5...v1.3.6
 [1.3.5]: https://github.com/atlantidezign/toodly/compare/v1.3.0...v1.3.5
 [1.3.0]: https://github.com/atlantidezign/toodly/compare/v1.2.0...v1.3.0

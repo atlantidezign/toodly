@@ -7,9 +7,10 @@
 	import { showToast, askConfirm, ui } from '../nav.svelte';
 	import { isMobile } from '../platform';
 	import { vaultApi } from '../vault';
-	import { syncApi, syncAll, sync, refreshSync, checkLinks, setSyncEvery, type SyncStatus, type PairingInfo } from '../sync.svelte';
+	import { syncApi, syncAll, sync, refreshSync, checkLinks, setSyncEvery, LOCAL_NET_DENIED, type SyncStatus, type PairingInfo } from '../sync.svelte';
 	import { seenRecently, SYNC_EVERY } from '../syncstatus';
 	import Select from './Select.svelte';
+	import { ensureLocalNetwork } from '../localnet';
 
 	let { active = false }: { active?: boolean } = $props();
 	let st = $state<SyncStatus | null>(null);
@@ -163,6 +164,10 @@
 		err = '';
 		done = null;
 		try {
+			if (!(await ensureLocalNetwork(true))) {
+				err = tt(LOCAL_NET_DENIED);
+				return;
+			}
 			const id = await syncApi.pair(code.trim());
 			code = '';
 			await load();

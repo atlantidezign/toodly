@@ -1,6 +1,6 @@
 [package]
 name = "toodly"
-version = "1.4.0"
+version = "1.5.0"
 authors = ["Alessandro Di Michele <info@atlantide-design.it>"]
 description = "Toodly - gestione task personali"
 license = "MIT"

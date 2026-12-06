@@ -94,22 +94,25 @@
 	</div>
 {/snippet}
 
+{#snippet softLine()}
+	<div class="px-2.5 pt-2.5 pb-1"><div class="border-t border-border/50"></div></div>
+{/snippet}
+
 <nav class="flex h-full shrink-0 flex-col bg-sidebar select-none" style={mobile ? 'width:100%' : `width:${panel.sidebar}px`}>
-	<div class="flex items-center gap-2 px-4 pt-4 pb-3">
+	<!-- stessa altezza dell'header (h-14): la riga sotto il logo continua il suo bordo -->
+	<div class="relative flex h-14 shrink-0 items-center gap-2 px-4">
+		<div class="absolute inset-x-[18px] bottom-0 border-t border-border/50"></div>
 		<img src="/logo.png" alt="" class="size-7 object-contain" draggable="false" />
 		<span class="text-[20px] leading-none" style="font-family: 'Quicksand', var(--font-sans); font-weight: 700">toodly</span>
 	</div>
 
-	<div class="flex-1 space-y-0.5 overflow-y-auto px-2 pb-3" data-scroll="y">
+	<div class="flex-1 space-y-0.5 overflow-y-auto px-2 pt-2 pb-3" data-scroll="y">
 		{#each smart as s (s.id)}
 			{@render item(s.id, s.label, null, s.icon)}
 		{/each}
 
-		{#if uiprefs.showVault}
-			{@render item('vault', 'Vault password', null, Lock, undefined, false)}
-		{/if}
-
-		<div class="flex items-center px-2.5 pt-5 pb-1 text-[11px] font-semibold tracking-wider text-faint uppercase">
+		{@render softLine()}
+		<div class="flex items-center px-2.5 pt-1.5 pb-1 text-[11px] font-semibold tracking-wider text-faint uppercase">
 			{t('Liste')}
 			<button class="icon-btn ml-auto size-6" aria-label={t('Nuova lista')} onclick={() => (ui.listEditor = 'new')}><Plus size={14} /></button>
 		</div>
@@ -126,7 +129,8 @@
 			{/each}
 		{/if}
 
-		<div class="flex items-center px-2.5 pt-5 pb-1 text-[11px] font-semibold tracking-wider text-faint uppercase">
+		{@render softLine()}
+		<div class="flex items-center px-2.5 pt-1.5 pb-1 text-[11px] font-semibold tracking-wider text-faint uppercase">
 			{t('Filtri')}
 			<button class="icon-btn ml-auto size-6" aria-label={t('Nuovo filtro')} onclick={() => (ui.filterEditor = 'new')}><Plus size={14} /></button>
 		</div>
@@ -142,6 +146,17 @@
 		{#each store.filtersSorted as f (f.id)}
 			{@render item('filter:' + f.id, f.name, null, FilterIcon, () => (ui.filterEditor = f.id), true)}
 		{/each}
+
+		{@render softLine()}
+		<div class="flex items-center gap-1 px-1">
+			{#if !mobile}<button class="icon-btn" aria-label={t('Aggiungi più task da testo')} title={t('Aggiungi più task da testo') + ' (Ctrl+Shift+I)'} onclick={() => (ui.bulkOpen = true)}><ListPlus size={16} /></button>{/if}
+			<button class="icon-btn" aria-label={t('Statistiche')} title={t('Statistiche')} onclick={() => (ui.statsOpen = true)}><ChartColumn size={16} /></button>
+		</div>
+
+		{#if uiprefs.showVault}
+			<div class="px-2.5 py-2.5"><div class="border-t border-border"></div></div>
+			{@render item('vault', 'Vault password', null, Lock, undefined, false)}
+		{/if}
 	</div>
 
 	{#if mobile}
@@ -166,12 +181,12 @@
 
 	{#if !mobile}<SyncIndicator />{/if}
 
-	<div class="flex items-center gap-1 border-t border-border p-2">
-		{#if mobile}<span class="flex-1"></span>{:else}<button class="btn btn-ghost flex-1 justify-start" onclick={() => openWindow()} title={t('Apri una nuova finestra (Ctrl+N)')}>
+	<div class="space-y-1 border-t border-border p-2">
+		<button class="btn btn-ghost w-full justify-start {mobile ? 'min-h-11' : ''}" onclick={() => (ui.settingsOpen = true)}>
+			<Settings size={15} /> {t('Impostazioni')}
+		</button>
+		{#if !mobile}<button class="btn btn-ghost w-full justify-start" onclick={() => openWindow()} title={t('Apri una nuova finestra (Ctrl+N)')}>
 			<AppWindow size={15} /> {t('Nuova finestra')}
 		</button>{/if}
-		{#if !mobile}<button class="icon-btn" aria-label={t('Aggiungi più task da testo')} title={t('Aggiungi più task da testo') + ' (Ctrl+Shift+I)'} onclick={() => (ui.bulkOpen = true)}><ListPlus size={16} /></button>{/if}
-		<button class="icon-btn" aria-label={t('Statistiche')} title={t('Statistiche')} onclick={() => (ui.statsOpen = true)}><ChartColumn size={16} /></button>
-		<button class="icon-btn" aria-label={t('Impostazioni')} onclick={() => (ui.settingsOpen = true)}><Settings size={16} /></button>
 	</div>
 </nav>

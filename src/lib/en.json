@@ -871,6 +871,7 @@
 	"Ultimo contatto con «{n}». Clic: sincronizzazione.": "Last contact with “{n}”. Click to open sync.",
 	"ultima riuscita": "last one succeeded",
 	"PC non raggiungibile": "PC unreachable",
+	"Serve il permesso di accedere alla rete locale: Impostazioni di Android → App → toodly → Autorizzazioni → Dispositivi nelle vicinanze.": "Local network permission is needed: Android Settings → Apps → toodly → Permissions → Nearby devices.",
 	"Disattivata": "Off",
 	"Ogni minuto": "Every minute",
 	"Ogni {n} minuti": "Every {n} minutes",
