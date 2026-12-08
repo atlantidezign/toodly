@@ -7,6 +7,9 @@ The section of the version being released is used as the text of the GitHub rele
 
 ## [Unreleased]
 
+### Fixed
+- Android: *Settings* shows the *Application* section with the *About* button, which opens the dialog with the app version.
+
 ## [1.5.0] - 2026-12-06
 
 ### Added

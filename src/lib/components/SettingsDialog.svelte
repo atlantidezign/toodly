@@ -344,14 +344,14 @@
 
 				<SyncSettings active={open} />
 
-{#if !isMobile}
 				<section class="flex flex-col items-start gap-2">
 					<h4 class="mb-0.5 w-full border-b border-border pb-1 text-[11.5px] font-semibold tracking-wider text-accent uppercase">{tt('Applicazione')}</h4>
 					<button class="btn" onclick={() => { open = false; ui.aboutOpen = true; }}><Info size={14} />{tt('Informazioni')}</button>
+					{#if !isMobile}
 					<button class="btn text-p3" onclick={() => quitApp()}><Power size={14} />{tt('Esci da toodly')}</button>
 					<p class="text-[12px] text-muted">{tt("Alla chiusura dell'ultima finestra toodly chiede se uscire o restare nel tray.")}</p>
+					{/if}
 				</section>
-{/if}
 			</div>
 		</div>
 	</div>
