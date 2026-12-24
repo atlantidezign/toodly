@@ -2,6 +2,7 @@
 import { invoke } from '@tauri-apps/api/core';
 const KEY_NUMBERS = 'toodly.showNumbers';
 const KEY_BADGE = 'toodly.badge';
+const KEY_NEWS = 'toodly.news';
 const KEY_PROMPT_DONE = 'toodly.promptDone';
 const KEY_ECONOMY = 'toodly.showEconomy';
 const KEY_ECO_OFF = 'toodly.economyOff';
@@ -16,8 +17,9 @@ const KEY_VAULT_IDLE = 'toodly.vaultIdle';
 const KEY_VAULT_CLIP = 'toodly.vaultClip';
 let vaultChanges = 0;
 
-export const uiprefs = $state<{ showBadge: boolean; promptDone: boolean; showNumbers: boolean; showEconomy: boolean; showVault: boolean; vaultIdle: number; vaultClip: number; economyOff: string[]; remindersEnabled: boolean; allDayTime: string; tourDone: boolean; closedSections: string[]; density: 'compact' | 'normal' | 'comfy'; textScale: number }>({
+export const uiprefs = $state<{ showBadge: boolean; showNews: boolean; promptDone: boolean; showNumbers: boolean; showEconomy: boolean; showVault: boolean; vaultIdle: number; vaultClip: number; economyOff: string[]; remindersEnabled: boolean; allDayTime: string; tourDone: boolean; closedSections: string[]; density: 'compact' | 'normal' | 'comfy'; textScale: number }>({
 	showBadge: true,
+	showNews: true,
 	promptDone: false,
 	showNumbers: false,
 	showEconomy: false,
@@ -57,6 +59,7 @@ function load() {
 	uiprefs.showNumbers = get(KEY_NUMBERS) === '1';
 	uiprefs.promptDone = get(KEY_PROMPT_DONE) === '1';
 	uiprefs.showBadge = get(KEY_BADGE) !== '0';
+	uiprefs.showNews = get(KEY_NEWS) !== '0';
 	uiprefs.showEconomy = get(KEY_ECONOMY) === '1';
 	uiprefs.showVault = get(KEY_VAULT) === '1';
 	const vi = Number(get(KEY_VAULT_IDLE) ?? 300);
@@ -115,6 +118,11 @@ export async function restoreVaultVisibility(vaultExists: () => Promise<boolean>
 export function setShowBadge(v: boolean) {
 	uiprefs.showBadge = v;
 	put(KEY_BADGE, v ? '1' : '0');
+}
+/** Avviso e numero sulle icone per ciò che arriva con la sincronizzazione. */
+export function setShowNews(v: boolean) {
+	uiprefs.showNews = v;
+	put(KEY_NEWS, v ? '1' : '0');
 }
 /** «Crea prompt»: include anche le sotto-attività completate (segnate con una casella spuntata). */
 export function setPromptDone(v: boolean) {

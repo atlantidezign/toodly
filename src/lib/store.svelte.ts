@@ -23,6 +23,11 @@ interface UndoEntry {
 }
 let ui_selectionHook: ((ids: string[]) => void) | null = null;
 /** Registrato dall'app: chiamato quando dei task spariscono (pulisce selezione e pannello di dettaglio). */
+/** Task completati o riaperti dall'utente: non sono più novità, anche senza averne aperto il dettaglio. */
+let completedHook: ((ids: string[]) => void) | null = null;
+export function onTasksCompleted(fn: (ids: string[]) => void) {
+	completedHook = fn;
+}
 export function onTasksRemoved(fn: (ids: string[]) => void) {
 	ui_selectionHook = fn;
 }
@@ -425,6 +430,7 @@ class Store {
 				return;
 			}
 		}
+		completedHook?.([id]);
 		const now = nowISO();
 		await this.batch(value ? tl('Completato') : tl('Riaperto'), async () => {
 			await this.updateTask(id, {

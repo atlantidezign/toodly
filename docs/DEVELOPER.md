@@ -165,6 +165,7 @@ Stored in `localStorage` with the `toodly.` prefix (theme, language, task number
 | `datasets.json` | Registry: `[{ id, name, created_at }]` |
 | `windows.json` | Layout: `[WinState]` |
 | `lang.txt` | Language for the tray menu |
+| `news.json` | Items arrived with sync and not seen yet (`sync/news.rs`, §10) |
 | `pref-vault-view.json`, `pref-sync-every.json` | Device preferences also kept on file (`prefs.rs`, `filepref.ts`): webview storage may not reach disk when the app quits |
 | `attachments/<task>/…` | Attachment files |
 
@@ -176,7 +177,7 @@ Stored in `localStorage` with the `toodly.` prefix (theme, language, task number
 - `capture_geometry` runs on `Moved`/`Resized`, ignores minimized and fullscreen windows (Windows reports bogus coordinates) and stores the *restored* geometry when maximized. Saving is debounced (700 ms, `schedule_save`).
 - `restore_windows` recreates every saved window on start. With `--autostart` and no saved windows the app stays in the tray.
 - `forget_window` drops a closed window from the layout, unless the whole app is quitting (the layout is kept then).
-- Closing the last window is intercepted: the backend emits `close-confirm`, and the frontend answers through `close_choice` (quit or destroy the window and stay in the tray).
+- Closing the last window is intercepted: the backend emits `close-confirm`, and the frontend answers through `close_choice` (quit, or hide the window and stay in the tray). The hidden window (`WinState.tray`) stays alive because reminders and automatic backup run in it: the tray click and *Open New Window* bring it back, `--autostart` restores it hidden, a normal start shows it. The system slows the timers of hidden pages, so a reminder can be up to about a minute late there.
 - A **single-instance** plugin brings the last active window to the front when a second instance starts.
 
 ### Data-set resolution (`resolve_dataset`)
@@ -232,7 +233,7 @@ workspaces/<setId>.json               dump of all tables of the set
 attachments/<setId>/<attachmentId>/<name>
 ```
 
-`formatVersion` is currently **1**. Import reads the manifest first and rejects files that are not from toodly, have no version, or are newer than supported (`UNSUPPORTED_VERSION:<n>`). A future format change should bump the version and add a dedicated reader (`read_backup` in `backup.rs`, `pickAndReadBackup` in `backup.ts`). Import modes: **append** (new sets, names disambiguated with " (2)", " (3)"…, ids regenerated where needed) and **overwrite** (wipe everything, restore sets, layout and prefs through `replace_layout`).
+`formatVersion` is **2** when the zip has `memos.json` (the notes), otherwise **1**, so that older versions refuse a file whose notes they would drop. Import reads the manifest first and rejects files that are not from toodly, have no version, or are newer than supported (`UNSUPPORTED_VERSION:<n>`). A future format change should bump the version and add a dedicated reader (`read_backup` in `backup.rs`, `pickAndReadBackup` in `backup.ts`). Import modes: **append** (new sets, names disambiguated with " (2)", " (3)"…, ids regenerated where needed) and **overwrite** (wipe everything, restore sets, layout and prefs through `replace_layout`).
 
 ## 7. Conventions
 
@@ -253,7 +254,7 @@ attachments/<setId>/<attachmentId>/<name>
 
 ### Development plans
 
-Open work lives in one file, [plans/TODO.md](plans/TODO.md): when an item ships, what is lasting moves into the permanent docs (FEATURES, USER_GUIDE, DEVELOPER, MANUAL_TESTS, CHANGELOG) and the item is removed.
+Open work lives in one file, [plans/TODO.md](plans/TODO.md): when an item ships, what is lasting moves into the permanent docs (FEATURES, USER_GUIDE, DEVELOPER, MANUAL_TESTS, CHANGELOG) and the item is removed. [ROADMAP.md](ROADMAP.md) only gives the general direction; known limitations are in §12.
 
 ### Changelog and releases
 
@@ -268,7 +269,7 @@ cd src-tauri && cargo check   # Rust type-check
 npm run tauri dev             # run the app with hot reload
 ```
 
-Known limitations: on Linux/Wayland global shortcuts may be unavailable; runtime behavior on Windows (creating windows, deleting set files) has so far been verified only with browser mocks and `cargo check` / unit tests.
+Known limitations are in §12.
 
 ## 9. Password vault
 
@@ -343,6 +344,45 @@ Rules to keep when changing it:
   - *Clock that moves backwards* (hybrid logical clock): every database keeps the last stamp issued or seen (`_sync_meta.hlc`). The triggers stamp each write with `max(app stamp or now, hlc + 1 ms)` and store it as the new `hlc`, so stamps never decrease; received stamps raise `hlc` (capped at now + 1 day, so a wrong clock elsewhere cannot drag everyone forward); each sync round raises `hlc` to the cursor time, so edits made after a backward jump are stamped above the cursor and are pushed next round. Sync uses an *effective* clock `max(wall clock, hlc)` for the offset measurement (`hello` also answers with the server's), the cursors and `clock_ms`. Side effect: with a clock set back for a long time, stamps stay at the pre-jump time until the wall clock catches up (they are just slightly older than real time). Test hook: `_sync_meta.clock_shift_ms` shifts the database's `now` (used only by tests).
   - *Three or more devices* (one PC server, several phones): besides the edit stamp, `apply_at` records in `_received(tbl,row_id,at)` *when the server received* each row or deletion (server clock, same domain as the cursors; pruned with the tombstones after 90 days). The server answers `sync` with `collect_for_pull`: rows with `updated_at > since` **or** received after `since`. So a row edited offline on phone B that reaches the PC late, with a stamp older than phone A's cursor, is still forwarded to A. Clients use plain `collect`/`apply` (they only talk to one server). Not covered: a phone relaying between two *servers* (rows received from one would be pushed back as new).
 - `vault.rs` — **vault sync** (opt-in `vault_sync` in `sync.json`, must be on at both ends; otherwise the op answers `remote_off`). Only ciphertext moves: the rows of `vault_items` (soft-deleted rows are the tombstones) and the `vault_meta` row, so the master password is not needed and a locked PC can sync. One op `vault` in the same TLS channel: the client sends its meta and the items newer than its push cursor (`__vault` in the remote's cursors); the server merges and answers with its meta and the items newer than the pull cursor. Rules: item with the later `updated_at` wins (ties: deleted, then bytes); meta with the higher `meta_version` wins (then `updated_at`), so a password change on one side reaches the other, whose next unlock needs the new password; different `vault_id` → state `conflict`, nothing is touched (the UI offers `vault_discard` to drop this device's vault and adopt the other); a device without a vault adopts the other's and ignores cursors; a newer `format` is refused. *Overwritten-version safety net*: `apply_since(…, baseline)` — `baseline` is the last exchange with that peer (the client's push cursor, or the `since` the server was given) — when an incoming row replaces a local, non-deleted row with different ciphertext **and** the local row was edited after `baseline` (a concurrent edit), the local ciphertext is copied to `vault_overwritten` (`seq`, `item_id`, `archived_at`, row bytes) in `vault.db`, still encrypted. `Vault::list_overwritten` (decrypts titles, drops entries older than 30 days), `restore_overwritten` (creates a **new** entry from it, never touches the current one) and `discard_overwritten`; commands `vault_overwritten_list|restore|discard`; UI in *Vault security*. Plain updates (no local edit since the last exchange) are not archived; `vault_discard` clears the table. After applying, `after_sync` (vault/commands.rs) drops the in-memory vault if the meta changed (forcing a new unlock) and emits `vault-synced`. 7 unit tests + 3 service tests.
+- `news.rs` — **unseen news**: `engine::apply_at` and `vault::apply_since` return `touched` (kind, id, new/changed/deleted); the service passes it to `Stores::arrived`, except on the first exchange with a device (request field `first`; older clients: empty cursor). The list is kept in `news.json` (ids only, never titles, never synced). `engine::news_of` maps a table row to the item it belongs to (a task comment → its task) and `NOT_NEWS` lists the columns that do not count (`sort`…). **To add a kind**: a constant in `news.rs`, `touch` it where the merge happens (`news_of` or a store like `memos/`), an entry in `KINDS` (`newslogic.ts`) and a section in `NewsDialog.svelte`. Commands `news_list`, `news_seen`, `news_clear`; event `news-changed` (payload: items just arrived, empty when something was seen). UI: `news.svelte.ts` (each window: list, message, seen on open), `badge.svelte.ts` (taskbar overlay), `badgeicon.ts` (drawing). The hidden Quick Add window owns the tray icon and the system notification, because it is one and always exists. Android: the `ToodlyNews` bridge written by `scripts/android-setup.mjs` posts one silent notification with `setNumber`; the notification plugin has the field but does not apply it.
 - `commands.rs` — Tauri commands (`sync_status`, `sync_set_server`, `sync_pairing_start`, `sync_pair`, `sync_now`, `sync_ping`, `sync_set_vault`, `sync_forget_*`, `sync_prepare`) and the `sync-applied` / `sync-peer` events; default device name (*PC* + host name, *Phone* + Android model) and upgrade of the names older versions assigned.
 - Frontend: `src/lib/sync.svelte.ts` (API, status, automatic sync on the phone at start, when the app returns to the foreground — at most every 30 s — and every N minutes while visible (`toodly.syncEvery`, default 5), reload on `sync-applied`, per-remote link state from `sync_ping`) and `SyncSettings.svelte` (Settings → Sync). `syncstatus.ts` (pure, tested) decides when the phone leaves its empty first-run set for the one received from the PC. The server records `last_seen` per peer; there is no standing connection, so status means *last contact*. `+layout.svelte` calls `sync_prepare` whenever a data set is opened.
 - Tests: `cargo test --lib sync` (53 tests, including two devices syncing over a loopback TLS connection). Adding a column to a synced table needs no sync change (rows travel whole); adding a table does.
+
+## 11. Notes
+
+Internal name **memos** (the table `notes` already holds task comments). Global, not per data set.
+
+- **Rust** (`src-tauri/src/memos/`): `mod.rs` owns `memos.db` (app config dir) and every rule; `commands.rs` exposes `memos_list|memo_get|memo_save|memo_trash|memo_restore|memo_purge|memo_resolve|memos_dump|memos_load|memos_wipe|memo_editing` and emits `memos-changed`. The frontend never opens this database.
+- **Autosave**: 0.7 s after the last change, on closing the note and when the page is hidden. On the desktop a window with a note open (`memo_editing`) is hidden first and destroyed 0.6 s later, and *Quit* waits the same, after emitting `memo-flush` (`memos/commands.rs::save_then`).
+- **Body**: JSON `{blocks:[{t:'md',md} | {t:'draw',w,h,s:[{c,w,h?,p:[x,y,pressure,…]}]}]}` (logical units; the sheet uses the whole window width; `w` is how far right the strokes reach (at least 320), and a drawing is scaled down, never up, when the screen is narrower than `w`). `text` (search) and `preview` (thumbnail) are computed by the frontend on save (`src/lib/memodoc.ts`, pure and tested).
+- **UI**: `src/lib/components/notes/` — `NotesView` (list), `NoteModal` (the open note, autosave), `TextBlock` (Tiptap with `@tiptap/markdown`), `DrawBlock` (canvas, pointer events, palm rejection). `memos.svelte.ts` holds the window state.
+- **Sync** (`sync/memos.rs`, op `memos`): no cursors and no clocks. Every version has an id (`ver`) and remembers the ids it descends from (`hist`; a version enters it only if it was sent to someone, so autosave does not fill it). The client sends its `{id, ver}` index; the server answers with the notes that differ and its own index; the client merges and pushes back what the server lacks. A descendant replaces its ancestor; same content merges silently; live beats deleted; otherwise it is a **conflict**: each side keeps its row and stores the other in `conflict` (one at most). `resolve` creates a version descending from both. An old peer answers *unknown operation* and nothing is lost. `memo_save` takes `base`: if a sync changed the row while the user was typing, that becomes a conflict instead of being overwritten.
+- **Trash**: `deleted_at`; after 30 days the content is emptied (`purged`), after 90 the row is removed (`gc`, run when the list is read and at each sync).
+- **Android share**: `scripts/android-setup.mjs` adds the `SEND` intent filter and the `ToodlyShare` bridge; `src/lib/share.ts` turns it into a note.
+- **Tests**: `cargo test --lib memos`, `cargo test --lib sync`, `tests/memodoc.test.ts`, `tests/share.test.ts`.
+
+## 12. Known limitations
+
+### General
+- **List virtualization**: only the Gantt renders rows around the visible area; the List does not (drag & drop and variable row heights make it risky to change without being able to try it).
+- **Kanban by tag**: tags show on the cards, but there is no column-per-tag grouping.
+- **English translations**: every key exists, but they have not been reviewed by a native speaker.
+- **Reminders** are checked only for data sets open in a window (also the one hidden in the tray), and only while toodly is running.
+- **Automatic backup** runs only while the app is running; its settings are per computer (they are not part of the backups).
+- Creating a dependency by dragging in the Gantt cannot be undone with `Ctrl+Z`.
+- *Last day of the month* recurrence: the first occurrence is the due date you set; from the next one on it is the end of the month.
+- **Automated tests**: on the TypeScript side they cover pure logic only (dates, quick-add, tags, views/filters, `.ics`, Graph layout…), with none for the data-set database, migrations, import/export, the store or the components; the Rust tests cover the vault and the sync.
+- On Linux/Wayland global shortcuts may be unavailable.
+
+### Graph view
+- No node virtualization: every node is in the DOM, so very large graphs (hundreds of tasks) may be slow.
+- The background is a dot grid (no starry sky); zoom and position are remembered only while the app is open, not across restarts.
+- The open/closed state of the *No group* node is not saved (real groups share their state with the List and the Gantt).
+- Sub-tasks whose parent is not in the current view appear under *No group*, as in the List.
+- Dependencies cannot be created from the Graph (use the details panel or the Gantt).
+- The plain mouse wheel scrolls the canvas; zoom is `Ctrl` + wheel (or the slider).
+- The layout is a single column per level; groups with a very large number of direct children make a tall column.
+
+### Sync
+- A phone relaying between two *servers* (two PCs) would push back rows it just received (the late-row fix assumes one PC server; see §10).

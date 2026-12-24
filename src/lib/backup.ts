@@ -5,6 +5,7 @@ import { TABLES, type TableName } from './schema';
 import { wipeWorkspace } from './workspace';
 import { listDatasets, createDataset, uniqueName } from './datasets';
 import { nowISO } from './ids';
+import { memoApi } from './memos';
 import { t, locale } from './i18n.svelte';
 
 export interface WinState {
@@ -33,11 +34,13 @@ export interface Backup {
 		prefs: Record<string, string>;
 	};
 	workspaces: { id: string; name: string; data: WorkspaceData }[];
+	/** le Note (uguali per tutti i set); assenti nei backup senza note */
+	memos: Record<string, unknown>[];
 	counts: { datasets: number; tasks: number; lists: number; groups: number; attachments: number };
 }
 
-/** Versione del formato del file di esportazione (manifest.formatVersion). */
-export const EXPORT_FORMAT_VERSION = 1;
+/** Versione del formato del file di esportazione (manifest.formatVersion): la 2 contiene anche le Note. */
+export const EXPORT_FORMAT_VERSION = 2;
 const PREF_PREFIX = 'toodly.';
 const DEFAULT_ROUTE = '/?scope=today&mode=list';
 
@@ -84,16 +87,18 @@ async function writeBackup(dest: string): Promise<{ path: string; datasets: numb
 		for (const a of data.attachments ?? []) attachments.push({ ws: ds.id, id: String(a.id), name: String(a.name), path: String(a.path) });
 		workspaces.push({ id: ds.id, data: JSON.stringify(data) });
 	}
+	const memos = await memoApi.dump();
 	const manifest = {
 		app: 'toodly',
-		formatVersion: EXPORT_FORMAT_VERSION,
+		// senza note il file resta leggibile anche dalle versioni precedenti
+		formatVersion: memos.length ? EXPORT_FORMAT_VERSION : 1,
 		exportedAt: nowISO(),
 		workspaces: sets.map((d) => d.id),
 		datasets: sets.map((d) => ({ id: d.id, name: d.name })),
 		windows: wins,
 		prefs: localPrefs()
 	};
-	const files = await invoke<number>('export_zip', { dest, manifest: JSON.stringify(manifest), workspaces, attachments });
+	const files = await invoke<number>('export_zip', { dest, manifest: JSON.stringify(manifest), workspaces, attachments, memos: memos.length ? JSON.stringify(memos) : null });
 	return { path: dest, datasets: sets.length, tasks, files };
 }
 
@@ -106,12 +111,13 @@ export async function pickAndReadBackup(): Promise<Backup | null> {
 	const picked = await openDialog({ multiple: false, directory: false, filters: [{ name: 'ZIP', extensions: ['zip'] }] });
 	if (!picked) return null;
 	const path = typeof picked === 'string' ? picked : (picked as { path: string }).path;
-	const raw = await invoke<{ manifest: string; workspaces: { id: string; data: string }[] }>('read_backup', { path });
+	const raw = await invoke<{ manifest: string; memos: string | null; workspaces: { id: string; data: string }[] }>('read_backup', { path });
 	const manifest = JSON.parse(raw.manifest) as Backup['manifest'];
 	// Il manifest e la sua versione vengono letti per primi; ogni versione ha il proprio lettore.
 	switch (manifest.formatVersion) {
 		case 1:
-			break; // formato attuale
+		case EXPORT_FORMAT_VERSION:
+			break;
 		default:
 			throw new Error(`UNSUPPORTED_VERSION:${manifest.formatVersion}`);
 	}
@@ -122,6 +128,7 @@ export async function pickAndReadBackup(): Promise<Backup | null> {
 		path,
 		manifest: { ...manifest, windows: manifest.windows ?? [], prefs: manifest.prefs ?? {} },
 		workspaces,
+		memos: raw.memos ? (JSON.parse(raw.memos) as Record<string, unknown>[]) : [],
 		counts: { datasets: workspaces.length, tasks: sum('tasks'), lists: sum('lists'), groups: sum('task_groups'), attachments: sum('attachments') }
 	};
 }
@@ -190,6 +197,7 @@ export async function importAppendSets(b: Backup) {
 		const ds = await createDataset(name);
 		await insertWorkspaceData(ds.id, w.data, w.id, b.path);
 	}
+	if (b.memos.length) await memoApi.load(b.memos, false);
 }
 
 const newWindowLabel = () => 'w-' + Date.now().toString(16) + Math.floor(Math.random() * 0xfffff).toString(16).padStart(5, '0');
@@ -225,6 +233,9 @@ export async function importReplace(b: Backup) {
 		layout = [{ label: newWindowLabel(), route: DEFAULT_ROUTE, x: null, y: null, w: null, h: null, maximized: false, ws: first }];
 	}
 
+	// un backup senza note (o di una versione precedente) lascia quelle che ci sono
+	if (b.memos.length) await memoApi.load(b.memos, true);
+
 	try {
 		for (const [k, v] of Object.entries(b.manifest.prefs)) if (k.startsWith(PREF_PREFIX)) localStorage.setItem(k, v);
 	} catch {}
@@ -249,6 +260,7 @@ export async function resetAllData() {
 		for (const k of keys) localStorage.removeItem(k);
 	} catch {}
 	await invoke('clear_local_prefs').catch((e) => console.error(e));
+	await invoke('news_clear', { kind: null }).catch((e) => console.error(e));
 	const layout: WinState[] = [{ label: newWindowLabel(), route: DEFAULT_ROUTE, x: null, y: null, w: null, h: null, maximized: false, ws: fresh.id }];
 	await invoke('replace_layout', { windows: layout, removeDatasets: old.map((d) => d.id) });
 }

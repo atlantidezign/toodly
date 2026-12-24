@@ -7,7 +7,24 @@ The section of the version being released is used as the text of the GitHub rele
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-24
+
+### Added
+- Settings: **Delete notes** and **Delete vault** buttons, each with a double confirmation; they delete only what is on the device.
+- **Notes**, a new entry in the sidebar (above *Vault password*): quick notes, the same in every data set, shared between PC and phone.
+  - A note is one sheet with **formatted text** (pasted Markdown is recognised), **images** and **drawings** (mouse on the PC, finger or pen on the phone; pen, highlighter, eraser, colours, widths, undo). On the drawing area both finger and pen draw, two fingers scroll.
+  - Title (optional), icon and colour, pinning, list or grid with thumbnails, search in title and text, sorting by date or title, 30-day trash. Opening a note does not change its date.
+  - The open note uses the whole width of its window. *Text* / *Drawing* only switches mode; **New drawing** adds another area.
+  - Saved automatically (the footer says so), also when closing a window or quitting from the tray.
+  - The list uses the whole width, with two notes per row in a wide window. A bin button on each card and in the open note moves it to the trash, after a quick confirmation and with *Undo*.
+  - Changed on two devices: toodly asks which version to keep, showing both (or *Decide later*: each device keeps its own).
+  - *Turn into task*, *Copy as Markdown*, export to `.md` or PNG (desktop), global shortcut `Ctrl+Alt+N` and tray entry *New Note*, **Share → toodly** on Android.
+  - Included in the zip backup. A backup that contains notes has format 2, which older versions refuse.
+- **News from sync**: when a sync brings new or changed to-dos, notes or passwords, toodly tells you ("Arrived with sync: 2 to-dos, 1 password") and keeps count until you have seen them. A bell at the top lists them (click one to open it), unseen rows have a dot, and the number appears on the icons: `+3` on the taskbar (it takes precedence over the overdue/today counter), the number on the tray icon, and the app icon on Android. With no toodly window in front, the PC shows a system notification. Can be turned off in *Settings → Reminders*. Android: run `npm run android:setup` again before building (needed for the Android icon number and for *Share → toodly*).
+
 ### Fixed
+- Reminders and automatic backup did not run when toodly was left only in the tray: the last window is now hidden instead of closed, and comes back as you left it.
+- The button inside the messages at the bottom (*Undo*, *Redo*, *View*) did nothing.
 - Android: *Settings* shows the *Application* section with the *About* button, which opens the dialog with the app version.
 
 ## [1.5.0] - 2026-12-06
@@ -153,7 +170,8 @@ The section of the version being released is used as the text of the GitHub rele
 ### Added
 - First public version: tasks, sub-tasks, dependencies, lists, groups, filters, List / Kanban / Calendar views, multi-window data sets, tray, Quick Add, backup and restore, Italian and English UI.
 
-[Unreleased]: https://github.com/atlantidezign/toodly/compare/v1.5.0...HEAD
+[Unreleased]: https://github.com/atlantidezign/toodly/compare/v1.6.0...HEAD
+[1.6.0]: https://github.com/atlantidezign/toodly/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/atlantidezign/toodly/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/atlantidezign/toodly/compare/v1.3.6...v1.4.0
 [1.3.6]: https://github.com/atlantidezign/toodly/compare/v1.3.5...v1.3.6

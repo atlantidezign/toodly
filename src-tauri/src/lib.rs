@@ -1,5 +1,6 @@
 mod attachments;
 mod backup;
+mod memos;
 mod prefs;
 mod sync;
 mod vault;
@@ -17,20 +18,20 @@ use tauri::Manager;
 #[cfg(desktop)]
 use tauri_plugin_autostart::MacosLauncher;
 #[cfg(desktop)]
-use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, ShortcutState};
 
 /// Voci del menu del tray, per lingua.
 #[cfg(desktop)]
-fn tray_labels(lang: &str) -> (&'static str, &'static str, &'static str) {
+fn tray_labels(lang: &str) -> (&'static str, &'static str, &'static str, &'static str) {
     if lang == "en" {
-        ("Open New Window", "New Quick Task", "Quit")
+        ("Open New Window", "New Quick Task", "New Note", "Quit")
     } else {
-        ("Apri Nuova Finestra", "Nuovo Task Rapido", "Esci")
+        ("Apri Nuova Finestra", "Nuovo Task Rapido", "Nuova Nota", "Esci")
     }
 }
 
 #[cfg(desktop)]
-struct TrayItems(Mutex<Option<(MenuItem<Wry>, MenuItem<Wry>, MenuItem<Wry>)>>);
+struct TrayItems(Mutex<Option<[MenuItem<Wry>; 4]>>);
 
 fn lang_file(app: &tauri::AppHandle) -> Option<std::path::PathBuf> {
     let dir = app.path().app_data_dir().ok()?;
@@ -81,11 +82,11 @@ fn set_language(app: tauri::AppHandle, lang: String) {
     }
     #[cfg(desktop)]
     {
-        let (a, b, c) = tray_labels(lang);
+        let (a, b, c, d) = tray_labels(lang);
         if let Some(items) = app.state::<TrayItems>().0.lock().unwrap().as_ref() {
-            let _ = items.0.set_text(a);
-            let _ = items.1.set_text(b);
-            let _ = items.2.set_text(c);
+            for (item, text) in items.iter().zip([a, b, c, d]) {
+                let _ = item.set_text(text);
+            }
         }
     }
 }
@@ -112,9 +113,20 @@ fn on_window_event_desktop(window: &tauri::Window, event: &WindowEvent) {
                         // ultima finestra: chiede se uscire o restare nella tray
                         api.prevent_close();
                         let _ = window.emit("close-confirm", ());
+                    } else if memos::commands::is_editing(&label) {
+                        // c'è una nota aperta: la finestra sparisce subito e si distrugge dopo il salvataggio
+                        api.prevent_close();
+                        let _ = window.hide();
+                        let window = window.clone();
+                        memos::commands::save_then(app, move || {
+                            let _ = window.destroy();
+                        });
                     }
                 }
-                WindowEvent::Destroyed => windows::forget_window(app, &label),
+                WindowEvent::Destroyed => {
+                    memos::commands::forget_editing(&label);
+                    windows::forget_window(app, &label);
+                }
                 _ => {}
             }
 }
@@ -122,12 +134,13 @@ fn on_window_event_desktop(window: &tauri::Window, event: &WindowEvent) {
 #[cfg(desktop)]
 fn setup_desktop(handle: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error>> {
             // --- System tray ---------------------------------------------------
-            let (l_new, l_quick, l_quit) = tray_labels(&saved_lang(handle));
+            let (l_new, l_quick, l_note, l_quit) = tray_labels(&saved_lang(handle));
             let m_new = MenuItem::with_id(handle, "new_window", l_new, true, None::<&str>)?;
             let m_quick = MenuItem::with_id(handle, "quick_task", l_quick, true, None::<&str>)?;
+            let m_note = MenuItem::with_id(handle, "new_note", l_note, true, None::<&str>)?;
             let m_quit = MenuItem::with_id(handle, "quit", l_quit, true, None::<&str>)?;
-            let menu = Menu::with_items(handle, &[&m_new, &m_quick, &m_quit])?;
-            *handle.state::<TrayItems>().0.lock().unwrap() = Some((m_new.clone(), m_quick.clone(), m_quit.clone()));
+            let menu = Menu::with_items(handle, &[&m_new, &m_quick, &m_note, &m_quit])?;
+            *handle.state::<TrayItems>().0.lock().unwrap() = Some([m_new.clone(), m_quick.clone(), m_note.clone(), m_quit.clone()]);
 
             let mut tray = TrayIconBuilder::with_id("toodly-tray")
                 .tooltip("toodly")
@@ -136,6 +149,7 @@ fn setup_desktop(handle: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Er
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "new_window" => windows::spawn_new_window(app, None),
                     "quick_task" => windows::show_quick(app),
+                    "new_note" => windows::new_note(app),
                     "quit" => windows::quit(app),
                     _ => {}
                 })
@@ -160,8 +174,11 @@ fn setup_desktop(handle: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Er
             } else {
                 "Control+Shift+Space"
             };
-            if let Err(e) = handle.global_shortcut().register(combo) {
-                eprintln!("[toodly] impossibile registrare la scorciatoia globale {combo}: {e}");
+            let note = if cfg!(target_os = "macos") { "Command+Alt+N" } else { "Control+Alt+N" };
+            for combo in [combo, note] {
+                if let Err(e) = handle.global_shortcut().register(combo) {
+                    eprintln!("[toodly] impossibile registrare la scorciatoia globale {combo}: {e}");
+                }
             }
     Ok(())
 }
@@ -183,9 +200,13 @@ pub fn run() {
             .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec!["--autostart"])))
             .plugin(
                 tauri_plugin_global_shortcut::Builder::new()
-                    .with_handler(|app, _shortcut, event| {
+                    .with_handler(|app, shortcut, event| {
                         if event.state == ShortcutState::Pressed {
-                            windows::show_quick(app);
+                            if shortcut.key == Code::KeyN {
+                                windows::new_note(app);
+                            } else {
+                                windows::show_quick(app);
+                            }
                         }
                     })
                     .build(),
@@ -218,6 +239,7 @@ pub fn run() {
             windows::window_sidebar,
             windows::set_sidebar_width,
             windows::hide_quick,
+            windows::take_new_note,
             windows::quit_app,
             windows::close_choice,
             windows::list_windows,
@@ -238,12 +260,24 @@ pub fn run() {
             prefs::get_local_pref,
             prefs::set_local_pref,
             prefs::clear_local_prefs,
+            memos::commands::memos_list,
+            memos::commands::memo_get,
+            memos::commands::memo_save,
+            memos::commands::memo_trash,
+            memos::commands::memo_restore,
+            memos::commands::memo_purge,
+            memos::commands::memo_resolve,
+            memos::commands::memos_dump,
+            memos::commands::memos_load,
+            memos::commands::memos_wipe,
+            memos::commands::memo_editing,
             attachments::add_attachment,
             attachments::delete_attachment_file,
             attachments::delete_task_attachments,
             attachments::open_attachment,
             attachments::open_external,
             attachments::save_text_file,
+            attachments::save_data_url,
             attachments::read_attachment,
             vault::commands::vault_status,
             vault::commands::vault_discard,
@@ -284,6 +318,9 @@ pub fn run() {
             sync::commands::sync_set_device_name,
             sync::commands::sync_set_vault,
             sync::commands::sync_prepare,
+            sync::commands::news_list,
+            sync::commands::news_seen,
+            sync::commands::news_clear,
         ])
         .on_window_event(|window, event| {
             #[cfg(desktop)]

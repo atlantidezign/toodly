@@ -91,14 +91,17 @@ function tick() {
 		if (age < 0 || age > GRACE_MS) continue;
 		const key = keyOf(task);
 		if (seen[key]) continue;
-		// piccolo ritardo casuale e nuovo controllo: due finestre non notificano lo stesso promemoria
-		setTimeout(() => {
+		const fire = () => {
 			const cur = readSeen();
 			if (cur[key]) return;
 			cur[key] = Date.now();
 			writeSeen(cur);
 			notify(task.title, bodyOf(task));
-		}, Math.random() * 700);
+		};
+		// piccolo ritardo casuale e nuovo controllo: due finestre non notificano lo stesso promemoria. Nella tray la
+		// finestra è una sola e il sistema rallenta i timer delle pagine nascoste (fino a un minuto): niente attesa
+		if (document.hidden) fire();
+		else setTimeout(fire, Math.random() * 700);
 	}
 	// pulizia delle voci vecchie
 	let dirty = false;

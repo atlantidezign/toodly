@@ -20,6 +20,7 @@
 				['Ctrl+Y', 'Ripeti'],
 				['Ctrl+N', 'Nuova finestra'],
 				['Ctrl+Shift+Space', 'Aggiunta rapida (globale)'],
+				['Ctrl+Alt+N', 'Nuova nota (globale)'],
 				['Ctrl+Shift+I', 'Aggiungi più task da testo'],
 				['?', 'Scorciatoie da tastiera']
 			]

@@ -17,14 +17,25 @@ npm run tauri dev      # development with hot reload
 
 Other scripts: `npm run check` (svelte-check), `npm run build` (**frontend only** → `build/` folder: it is not the app, Tauri uses it as web content).
 
+## Windows shortcuts
+
+Four files in the project root, to double-click or run from a terminal:
+
+| File | What it does |
+|---|---|
+| `run.cmd` | `npm run tauri dev` |
+| `run-android.cmd` | `npm run android:setup`, then `npm run tauri android dev` on the phone connected by USB or the running emulator (`run-android.cmd "<device name>"` when there are several) |
+| `build.cmd` | `npm run tauri build`, then opens `src-tauri\target\release\bundle` |
+| `apk.cmd` | `npm run android:setup`, release APK for 64-bit ARM phones, signed with the debug key and copied to the Desktop as `toodly.apk`. The signing step is `scripts/apk-desktop.ps1` |
+
 ## Creating the executable / installer
 
 `npm run tauri build` builds the frontend (`npm run build`), then the Rust backend in release mode, and finally packages the installers **for the operating system you run it on** (Tauri does not cross-compile: to get Windows, macOS and Linux builds you need to build on each one, or use the CI below). The result is not in `build/` but in `src-tauri/target/release/`:
 
 | System | Direct executable | Installers / packages (`src-tauri/target/release/bundle/…`) |
 |---|---|---|
-| **Windows** | `src-tauri/target/release/toodly.exe` (requires WebView2) | `nsis/toodly_1.5.0_x64-setup.exe`, `msi/toodly_1.5.0_x64_en-US.msi` |
-| **macOS** | — | `macos/toodly.app`, `dmg/toodly_1.5.0_<arch>.dmg` |
+| **Windows** | `src-tauri/target/release/toodly.exe` (requires WebView2) | `nsis/toodly_1.6.0_x64-setup.exe`, `msi/toodly_1.6.0_x64_en-US.msi` |
+| **macOS** | — | `macos/toodly.app`, `dmg/toodly_1.6.0_<arch>.dmg` |
 | **Linux** | `src-tauri/target/release/toodly` | `deb/*.deb`, `rpm/*.rpm`, `appimage/*.AppImage` |
 
 Useful commands:
@@ -92,7 +103,7 @@ The first run compiles the Rust code for Android and takes several minutes.
 
 ### Quick APK for your own phone (no USB, no keystore)
 
-A **debug** APK is signed automatically with the debug key, so it installs without creating a keystore. Good for trying the app on your own phone:
+A **debug** APK is signed automatically with the debug key, so it installs without creating a keystore. On Windows `apk.cmd` gives a smaller release APK that installs the same way; see also *Debug or release on the phone?* below.
 
 ```powershell
 npm run android:setup                                          # once, after every `android init`
@@ -111,9 +122,18 @@ $apk = Get-ChildItem src-tauri\gen\android\app\build\outputs\apk -Recurse -Filte
 
 This was verified on a real phone: the unsigned release APK was refused, the same file signed with the debug key as above installed. Write the option as `--target=aarch64` (with the `=`): `--target aarch64` failed in PowerShell through `npm run`.
 
-Other causes: an older toodly signed with a different key is installed (uninstall it first), a 32-bit phone with an `aarch64`-only APK (use `--target=armv7` or the universal APK), no free space. Compiling all four architectures in release is slow: use `--debug --target=aarch64` while testing.
+Other causes: an older toodly signed with a different key is installed (uninstall it first), a 32-bit phone with an `aarch64`-only APK (use `--target=armv7` or the universal APK), no free space. Compiling all four architectures in release is slow: use `--target=aarch64` while testing.
 
-A debug build is slower and bigger than a release one, and its WebView can be inspected; it is fine for testing. For a real release use the signed APK below.
+### Debug or release on the phone?
+
+**Use the release APK** (`apk.cmd`) to try the app and for everyday use: it is much smaller, faster, and it is the version people really get. **Use a debug build only to understand a problem that happens on the phone**:
+
+- its WebView can be inspected: connect the phone by USB, open `chrome://inspect` in Chrome on the PC and choose toodly to see console errors, elements, styles and network. A release build does not allow it;
+- errors from the Rust side are easier to read.
+
+For that, `run-android.cmd` (`npm run tauri android dev`) is handier than a debug APK: it installs the debug version and updates the interface while the code changes.
+
+A debug build can also **hide bugs**: only release builds go through R8, which removes code it believes unused (the crash when opening the camera happened only in release, see the R8 rules in *Android customisations* below). Always try the release APK before publishing.
 
 ### Release APK (to install or distribute)
 

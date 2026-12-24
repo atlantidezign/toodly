@@ -15,6 +15,7 @@
 	import SlotView from '../lib/components/SlotView.svelte';
 	import BudgetView from '../lib/components/BudgetView.svelte';
 	import VaultView from '../lib/components/VaultView.svelte';
+	import NotesView from '../lib/components/notes/NotesView.svelte';
 	import { uiprefs } from '../lib/uiprefs.svelte';
 	import { tick, untrack } from 'svelte';
 	import { nav, reveal } from '../lib/nav.svelte';
@@ -46,6 +47,8 @@
 
 {#if nav.scope === 'vault' && uiprefs.showVault}
 	<VaultView />
+{:else if nav.scope === 'notes'}
+	<NotesView />
 {:else if nav.mode === 'kanban'}
 	<KanbanView />
 {:else if nav.mode === 'calendar'}

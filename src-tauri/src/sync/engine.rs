@@ -13,6 +13,8 @@ use rusqlite::{params_from_iter, types::Value, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value as Json};
 
+use super::news::{self, Touched, What};
+
 /// Tabelle sincronizzate, in ordine «genitori prima dei figli». Gli allegati restano fuori (v1).
 pub const TABLES: [&str; 6] = ["lists", "task_groups", "tasks", "notes", "filters", "task_deps"];
 
@@ -57,6 +59,9 @@ pub struct Report {
     pub applied: u32,
     pub skipped: u32,
     pub deleted: u32,
+    /// Elementi da segnalare all'utente (vedi `news_of`).
+    #[serde(skip)]
+    pub touched: Vec<Touched>,
 }
 
 // ---------- tempo ----------
@@ -373,6 +378,26 @@ fn remote_wins_tie(local: &Map<String, Json>, remote: &Map<String, Json>) -> boo
     b > a
 }
 
+/// Colonne che cambiano senza che l'utente abbia modificato davvero qualcosa: riordinare una lista ritocca `sort`
+/// di tutti i vicini.
+const NOT_NEWS: [&str; 5] = ["updated_at", "created_at", "sort", "board_x", "board_y"];
+
+/// A quale elemento, tra quelli che si segnalano, appartiene una riga. Le note stanno dentro un task: una nota
+/// arrivata è una novità del suo task. Liste, gruppi, filtri e dipendenze non si segnalano.
+fn news_of<'a>(table: &str, row: &'a Map<String, Json>) -> Option<(&'static str, &'a str)> {
+    let col = match table {
+        "tasks" => "id",
+        "notes" => "task_id",
+        _ => return None,
+    };
+    row.get(col).and_then(|v| v.as_str()).map(|id| (news::TASK, id))
+}
+
+/// La riga ricevuta dice qualcosa di diverso da quella che c'era? (solo sulle colonne che esistono in entrambe)
+fn differs(local: &Map<String, Json>, remote: &Map<String, Json>) -> bool {
+    remote.iter().any(|(k, v)| !NOT_NEWS.contains(&k.as_str()) && local.get(k).is_some_and(|l| l != v))
+}
+
 /// Unisce un pacchetto di modifiche remote nel database. Atomico: o tutto o niente.
 pub fn apply(conn: &mut Connection, changes: &[Change]) -> Result<Report> {
     apply_at(conn, changes, None)
@@ -407,13 +432,21 @@ pub fn apply_at(conn: &mut Connection, changes: &[Change], received_ms: Option<i
                 continue;
             }
         }
-        if let Some((lts, lrow)) = local_row(&tx, &c.table, &c.id)? {
-            if lts > ts || (lts == ts && !remote_wins_tie(&lrow, row)) {
+        let local = local_row(&tx, &c.table, &c.id)?;
+        if let Some((lts, lrow)) = &local {
+            if *lts > ts || (*lts == ts && !remote_wins_tie(lrow, row)) {
                 rep.skipped += 1;
                 continue;
             }
         }
         upsert(&tx, &c.table, row)?;
+        if let Some((kind, id)) = news_of(&c.table, row) {
+            match &local {
+                None if c.table == "tasks" => news::touch(&mut rep.touched, kind, id, What::New),
+                Some((_, l)) if !differs(l, row) => {}
+                _ => news::touch(&mut rep.touched, kind, id, What::Changed),
+            }
+        }
         tx.execute("DELETE FROM _tombstones WHERE tbl=?1 AND row_id=?2", [&c.table, &c.id])?;
         note(&tx, &c.table, &c.id)?;
         rep.applied += 1;
@@ -428,6 +461,9 @@ pub fn apply_at(conn: &mut Connection, changes: &[Change], received_ms: Option<i
             let sql = format!("DELETE FROM {} WHERE {} = ?1", c.table, id_expr(&c.table, ""));
             tx.execute(&sql, [&c.id])?;
             rep.deleted += 1;
+            if c.table == "tasks" {
+                news::touch(&mut rep.touched, news::TASK, &c.id, What::Deleted);
+            }
         } else {
             rep.skipped += 1;
         }
@@ -647,6 +683,33 @@ mod tests {
         let again = collect(&a, "").unwrap();
         let rep = apply(&mut b, &again).unwrap();
         assert_eq!(rep.applied, 0, "riapplicare non deve cambiare nulla");
+    }
+
+    #[test]
+    fn news_are_new_or_really_changed_tasks() {
+        let (mut a, mut b) = (db(), db());
+        for c in [&a, &b] {
+            c.execute_batch("ALTER TABLE tasks ADD COLUMN sort REAL NOT NULL DEFAULT 0").unwrap();
+        }
+        let send = |a: &Connection, b: &mut Connection| apply(b, &collect(a, "").unwrap()).unwrap().touched;
+        let is = |id: &str, what: What| Touched { kind: news::TASK, id: id.into(), what };
+        a.execute("INSERT INTO lists(id,name) VALUES('l','Casa')", []).unwrap();
+        a.execute("INSERT INTO tasks(id,title) VALUES('t','uno')", []).unwrap();
+        a.execute("INSERT INTO notes(id,task_id,body) VALUES('n','t','x')", []).unwrap();
+        assert_eq!(send(&a, &mut b), [is("t", What::New)], "il task con la sua nota è una novità sola; la lista non conta");
+        assert!(send(&a, &mut b).is_empty(), "rimandare gli stessi dati non segnala nulla");
+        sleep();
+        a.execute("UPDATE tasks SET sort=5 WHERE id='t'", []).unwrap();
+        assert!(send(&a, &mut b).is_empty(), "un riordino non è una novità");
+        sleep();
+        a.execute("UPDATE tasks SET completed=1 WHERE id='t'", []).unwrap();
+        assert_eq!(send(&a, &mut b), [is("t", What::Changed)]);
+        a.execute("INSERT INTO notes(id,task_id,body) VALUES('n2','t','altra')", []).unwrap();
+        assert_eq!(send(&a, &mut b), [is("t", What::Changed)], "una nota nuova è una novità del task");
+        assert!(send(&b, &mut a).is_empty(), "ciò che torna indietro non è una novità per chi l'ha scritto");
+        sleep();
+        a.execute("DELETE FROM tasks WHERE id='t'", []).unwrap();
+        assert_eq!(send(&a, &mut b), [is("t", What::Deleted)]);
     }
 
     #[test]

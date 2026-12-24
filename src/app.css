@@ -325,6 +325,62 @@ textarea.field {
 }
 }
 
+/* editor delle note */
+.note-text {
+	outline: none;
+	min-height: 1.55em;
+	font-size: 14.5px;
+}
+[data-empty]::before {
+	content: attr(data-empty);
+	position: absolute;
+	pointer-events: none;
+	color: var(--faint);
+	font-size: 14.5px;
+}
+.md.note-text p {
+	margin: 0.3em 0;
+}
+.md.note-text > :first-child {
+	margin-top: 0;
+}
+.md.note-text ul[data-type='taskList'] {
+	list-style: none;
+	padding-left: 0.1em;
+}
+.note-text ul[data-type='taskList'] li {
+	display: flex;
+	gap: 8px;
+}
+.note-text ul[data-type='taskList'] li > div {
+	flex: 1;
+	min-width: 0;
+}
+.note-text ul[data-type='taskList'] input {
+	accent-color: var(--accent);
+	cursor: pointer;
+}
+.note-text table {
+	border-collapse: collapse;
+	width: 100%;
+}
+.note-text th,
+.note-text td,
+.md table th,
+.md table td {
+	border: 1px solid var(--border);
+	padding: 3px 7px;
+	vertical-align: top;
+}
+.note-text img {
+	max-width: 100%;
+	height: auto;
+	border-radius: 8px;
+}
+.note-text img.ProseMirror-selectednode {
+	outline: 2px solid var(--accent);
+}
+
 [data-density='compact'] {
 	--row-py: 2px;
 }

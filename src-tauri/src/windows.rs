@@ -41,6 +41,9 @@ pub struct WinState {
     /// Larghezza (px logici) della sidebar di questa finestra; None = predefinita.
     #[serde(default)]
     pub sidebar: Option<u32>,
+    /// Finestra nascosta: toodly è rimasto nella tray. Resta viva perché è lei a controllare i promemoria.
+    #[serde(default)]
+    pub tray: bool,
 }
 
 /// Un set di dati: un database SQLite indipendente, salvato anche quando nessuna finestra lo usa.
@@ -178,6 +181,39 @@ pub fn set_last_active(app: &AppHandle, label: &str) {
     if g.wins.iter().any(|w| w.label == label) {
         g.last_active = Some(label.to_string());
     }
+}
+
+/// Finestra nascosta nella tray, se c'è: è sempre l'unica, perché si nasconde solo l'ultima.
+fn tray_window(app: &AppHandle) -> Option<String> {
+    let st = app.state::<AppState>();
+    let g = st.inner.lock().unwrap();
+    g.wins.iter().find(|w| w.tray).map(|w| w.label.clone())
+}
+
+fn in_tray(app: &AppHandle, label: &str) -> bool {
+    tray_window(app).as_deref() == Some(label)
+}
+
+/// Segna una finestra come nascosta nella tray o di nuovo visibile (salvato in windows.json).
+fn set_in_tray(app: &AppHandle, label: &str, tray: bool) {
+    {
+        let st = app.state::<AppState>();
+        let mut g = st.inner.lock().unwrap();
+        match g.wins.iter_mut().find(|w| w.label == label) {
+            Some(w) if w.tray != tray => w.tray = tray,
+            _ => return,
+        }
+    }
+    schedule_save(app);
+}
+
+/// Porta in primo piano una finestra, anche se era nascosta nella tray.
+#[cfg(desktop)]
+fn reveal(app: &AppHandle, win: &WebviewWindow) {
+    set_in_tray(app, win.label(), false);
+    let _ = win.unminimize();
+    let _ = win.show();
+    let _ = win.set_focus();
 }
 
 /// Chiamata quando una finestra viene distrutta.
@@ -336,6 +372,13 @@ pub fn dataset_list(app: &AppHandle) -> Vec<(String, String)> {
 }
 
 /// Percorso del file database di un set.
+/// File nella cartella dei database che non appartiene a un set (es. le note).
+pub fn data_file(app: &AppHandle, name: &str) -> Option<std::path::PathBuf> {
+    let dir = config_dir(app)?;
+    std::fs::create_dir_all(&dir).ok()?;
+    Some(dir.join(name))
+}
+
 pub fn db_path(app: &AppHandle, id: &str) -> Option<std::path::PathBuf> {
     if !valid_id(id) {
         return None;
@@ -423,9 +466,7 @@ pub fn create_window(
     let label = if cfg!(mobile) { MAIN_LABEL.to_string() } else { label.unwrap_or_else(|| next_label(app)) };
     #[cfg(desktop)]
     if let Some(existing) = app.get_webview_window(&label) {
-        let _ = existing.unminimize();
-        let _ = existing.show();
-        let _ = existing.set_focus();
+        reveal(app, &existing);
         return Ok(existing);
     }
     let route = route.unwrap_or_else(|| DEFAULT_ROUTE.to_string());
@@ -452,6 +493,7 @@ pub fn create_window(
             maximized: saved.map(|s| s.maximized).unwrap_or(false),
             ws: ws.clone(),
             sidebar: saved.and_then(|s| s.sidebar),
+            tray: saved.map(|s| s.tray).unwrap_or(false),
         });
         g.last_active = Some(label.clone());
     }
@@ -499,6 +541,9 @@ pub fn create_window(
         let l2 = label.clone();
         std::thread::spawn(move || {
             std::thread::sleep(Duration::from_millis(3500));
+            if in_tray(&app2, &l2) {
+                return;
+            }
             if let Some(w) = app2.get_webview_window(&l2) {
                 let _ = w.show();
             }
@@ -540,13 +585,16 @@ fn restore_windows_desktop(app: &AppHandle, launched_by_autostart: bool) {
         return;
     }
 
-    for s in &saved {
+    for mut s in saved {
+        // era nella tray: con l'avvio automatico ci resta, se toodly lo apre l'utente la finestra si vede
+        s.tray = s.tray && launched_by_autostart;
+        let s = &s;
         let _ = create_window(app, Some(s.label.clone()), Some(s.route.clone()), Some(s), None);
     }
 }
 
 /// Click sul tray / seconda istanza: riporta in primo piano l'ultima finestra attiva.
-pub fn restore_last_active_or_main(app: &AppHandle) {
+pub fn restore_last_active_or_main(app: &AppHandle) -> Option<String> {
     let (last, first) = {
         let st = app.state::<AppState>();
         let g = st.inner.lock().unwrap();
@@ -555,13 +603,34 @@ pub fn restore_last_active_or_main(app: &AppHandle) {
     for label in [last, first].into_iter().flatten() {
         if let Some(w) = app.get_webview_window(&label) {
             #[cfg(desktop)]
-            let _ = w.unminimize();
-            let _ = w.show();
-            let _ = w.set_focus();
-            return;
+            reveal(app, &w);
+            #[cfg(mobile)]
+            {
+                let _ = w.show();
+                let _ = w.set_focus();
+            }
+            return Some(label);
         }
     }
     spawn_new_window(app, None);
+    None
+}
+
+/// «Nuova nota» dalla scorciatoia o dal tray: la finestra in primo piano la apre; se non ce n'è ancora una, la
+/// richiesta resta in attesa e la prende quella che nasce.
+static NEW_NOTE: AtomicBool = AtomicBool::new(false);
+
+#[cfg(desktop)]
+pub fn new_note(app: &AppHandle) {
+    NEW_NOTE.store(true, Ordering::SeqCst);
+    if let Some(label) = restore_last_active_or_main(app) {
+        let _ = app.emit_to(label.as_str(), "new-note", ());
+    }
+}
+
+#[tauri::command]
+pub fn take_new_note() -> bool {
+    NEW_NOTE.swap(false, Ordering::SeqCst)
 }
 
 // ---------------------------------------------------------------------------
@@ -652,9 +721,11 @@ pub async fn close_choice(app: AppHandle, window: WebviewWindow, quit_app: bool)
     if quit_app {
         quit(&app);
     } else {
-        // si resta nella tray: il vault password si blocca
+        // si resta nella tray: il vault password si blocca; la finestra si nasconde soltanto, perché i promemoria
+        // e il backup automatico girano lì
         crate::vault::commands::lock_all(&app);
-        let _ = window.destroy();
+        set_in_tray(&app, window.label(), true);
+        let _ = window.hide();
     }
 }
 
@@ -662,7 +733,8 @@ pub fn quit(app: &AppHandle) {
     let st = app.state::<AppState>();
     st.quitting.store(true, Ordering::SeqCst);
     save_now(app);
-    app.exit(0);
+    let handle = app.clone();
+    crate::memos::commands::save_then(app, move || handle.exit(0));
 }
 
 // ---------------------------------------------------------------------------
@@ -680,8 +752,14 @@ pub async fn open_window(app: AppHandle, route: Option<String>, dataset: Option<
 }
 
 /// Crea una nuova finestra su un thread separato (sicuro da menu, tray e shortcut).
+/// Se toodly è nella tray riappare la finestra nascosta: una seconda troverebbe il set già occupato.
 pub fn spawn_new_window(app: &AppHandle, route: Option<String>) {
     if cfg!(mobile) {
+        return;
+    }
+    #[cfg(desktop)]
+    if let Some(win) = tray_window(app).and_then(|l| app.get_webview_window(&l)) {
+        reveal(app, &win);
         return;
     }
     let app = app.clone();
@@ -736,8 +814,8 @@ pub fn set_sidebar_width(app: AppHandle, window: WebviewWindow, width: u32) {
 }
 
 #[tauri::command]
-pub fn window_ready(window: WebviewWindow) {
-    if window.label() == QUICK_LABEL {
+pub fn window_ready(app: AppHandle, window: WebviewWindow) {
+    if window.label() == QUICK_LABEL || in_tray(&app, window.label()) {
         return;
     }
     let _ = window.show();
@@ -870,7 +948,9 @@ pub fn assign_dataset(app: AppHandle, window: WebviewWindow, id: String) -> Resu
 
 /// Sostituisce il layout: chiude tutte le finestre correnti (senza conferma) e ricrea quelle indicate.
 #[cfg(desktop)]
-pub async fn replace_layout_desktop(app: AppHandle, windows: Vec<WinState>, remove_datasets: Vec<String>) -> Result<(), String> {
+pub async fn replace_layout_desktop(app: AppHandle, mut windows: Vec<WinState>, remove_datasets: Vec<String>) -> Result<(), String> {
+    // il layout può venire da un backup automatico fatto nella tray: qui le finestre si devono vedere
+    windows.iter_mut().for_each(|w| w.tray = false);
     {
         let st = app.state::<AppState>();
         st.quitting.store(true, Ordering::SeqCst); // evita che la chiusura modifichi lo stato

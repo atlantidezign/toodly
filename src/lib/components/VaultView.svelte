@@ -7,6 +7,7 @@
 	import { vaultApi, strength, daysToExpiry, vaultErrorKey, type VaultHeader, type VaultItem, type VaultAuditFinding, type EntryPayload, type CopyField } from '../vault';
 	import { vault, vaultNav, refreshStatus, reloadHeaders, toastVaultError, vaultErrorText } from '../vault.svelte';
 	import { isMobile, setSecureScreen } from '../platform';
+	import { isNews, seenVault } from '../news.svelte';
 	import { vaultIcon } from '../vaulticons';
 	import { shortUrl, sortEntries, issuesOf, isIgnored, type VaultIssue, type VaultSortKey } from '../vaultview';
 	import { vaultPrefs, setClosed, toggleClosed, sortBy, ignoreFinding, restoreFinding } from '../vaultprefs.svelte';
@@ -221,6 +222,16 @@
 		});
 		if (id) untrack(() => loadItem(id));
 	});
+	// aperta dall'elenco delle novità
+	$effect(() => {
+		const id = vault.openId;
+		if (!id || !unlocked || !byId.has(id)) return;
+		vault.openId = null;
+		selectedId = id;
+	});
+	$effect(() => {
+		if (selectedId && isNews('vault', selectedId)) seenVault([selectedId]);
+	});
 	// se l'elemento selezionato sparisce (bloccato, eliminato altrove) si chiude il dettaglio
 	$effect(() => {
 		if (!unlocked) {
@@ -393,6 +404,10 @@
 	</div>
 {/snippet}
 
+{#snippet newsDot(id: string)}
+	{#if isNews('vault', id)}<span class="size-2 shrink-0 rounded-full bg-accent" role="img" title={t('Novità dalla sincronizzazione')} aria-label={t('Novità dalla sincronizzazione')}></span>{/if}
+{/snippet}
+
 {#snippet entryRow(e: VaultHeader, depth: number, showPath: boolean)}
 	{#if isMobile}
 		<button
@@ -402,7 +417,7 @@
 		>
 			{@render entryIcon(e, 'size-7', 15)}
 			<span class="min-w-0 flex-1">
-				<span class="flex items-center gap-1.5 truncate font-medium">{e.title}{#if e.favorite}<Star size={11} class="shrink-0 fill-current text-p2" />{/if}{@render flags(e.id)}</span>
+				<span class="flex items-center gap-1.5 truncate font-medium">{@render newsDot(e.id)}{e.title}{#if e.favorite}<Star size={11} class="shrink-0 fill-current text-p2" />{/if}{@render flags(e.id)}</span>
 				<span class="block truncate text-[12px] text-muted">{e.username}{#if showPath && e.parent_id}{e.username ? ' · ' : ''}{groupPath(e.parent_id)}{/if}</span>
 			</span>
 			{@render expiryBadge(e)}
@@ -424,6 +439,7 @@
 		>
 			<span class="flex min-w-0 items-center gap-2.5" style="padding-left:{10 + depth * 18}px">
 				{@render entryIcon(e, 'size-6', 14)}
+				{@render newsDot(e.id)}
 				<span class="truncate font-medium" title={e.title}>{e.title}</span>
 				{#if e.favorite}<Star size={11} class="shrink-0 fill-current text-p2" />{/if}
 				{@render flags(e.id)}

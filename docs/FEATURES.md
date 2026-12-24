@@ -99,7 +99,7 @@ Hovering a task in the list shows, on the right, due date, priority and status (
 
 ## Delete all data
 
-Settings → "Delete all data" → *Delete…* (with explicit confirmation): permanently deletes all sets with tasks, lists, groups, notes and attachments, resets local preferences (theme, sidebar width, collapsed groups…) and the window layout; a single window remains, with an empty "Main data" set. The interface language is untouched. Exporting a backup first is recommended.
+Settings → "Delete all data" → *Delete…* (with explicit confirmation): permanently deletes all sets with tasks, lists, groups, notes and attachments, resets local preferences (theme, sidebar width, collapsed groups…) and the window layout; a single window remains, with an empty "Main data" set. The interface language is untouched. Exporting a backup first is recommended. Two separate buttons, *Delete notes* and *Delete vault*, each with a double confirmation, delete the notes or the password vault of this device only.
 
 ## Export a list to Markdown
 
@@ -131,6 +131,19 @@ attachments/<setId>/<attachmentId>/…  attached files
 
 "Import from zip…" asks: **Append** (imported sets are added to the existing ones) or **Overwrite** (deletes all current sets, with confirmation, and restores window layout and preferences too). If an imported name matches an existing one (or another imported one), " (2)", " (3)"… is appended to keep names unique. Internal ids are regenerated where needed and attachments are restored into the app folder.
 
+## Notes
+
+A *Note* entry in the sidebar (`scope=notes`), above *Vault password*. Notes are global: the same in every data set, in their own file `memos.db`.
+
+- **Sheet**: Markdown text blocks (Tiptap editor: headings, lists, task lists, quotes, code, tables, links, images) and vector drawing blocks. Pasted Markdown is converted; pasted, dropped or picked images are reduced to at most 1600 px and stored inside the note.
+- **Drawing**: pen, highlighter, stroke eraser, 6 inks, 3 widths, pressure with a pen. Mouse, finger and pen all draw; while the pen touches (and for 0.6 s after) finger touches are ignored; two fingers scroll. A drawing area grows taller only when you draw near its bottom; on a narrower screen it is scaled down. The *Text* / *Drawing* switch only changes mode; *New drawing* adds an area (an empty one is reused). The sheet uses the whole width of the window.
+- **Fields**: optional title (otherwise the beginning of the text), icon, colour, pinned, created / modified. Saved automatically; nothing is written, and the date does not change, if nothing changed. Also saved when a desktop window closes or toodly quits; the footer says that autosave is on.
+- **List**: thumbnail, icon, title, beginning of the text, date; rows (two per row in a wide window) or grid, using the whole width (desktop); *Pinned* on top; search in title and text (handwriting is not searchable); sort by date or title, both ways.
+- **Trash**: a bin button on each card and in the open note, with a quick confirmation and *Undo*; 30 days, with restore and delete forever.
+- **Actions**: turn into task (title and text, in the default list of the open set), copy as Markdown, export `.md` (drawings embedded) or a drawing as PNG (desktop).
+- **Quick ways in**: `Ctrl+Alt+N` (system-wide) and the tray entry *New Note*; on Android *Share → toodly* from another app (text and images).
+- **Conflicts**: only when both devices changed the same note since they last exchanged it *and* the content differs. Both keep their own and show *to choose*; opening the note shows the two versions: keep this, keep that, or decide later. The choice reaches the other device. A note edited on one side and deleted on the other stays.
+
 ## Password vault
 
 Settings → *Password vault* turns on an encrypted password manager (off by default, like Economy). A *Vault password* entry appears in the sidebar and replaces the task views while selected (`scope=vault` in the URL; the view switcher is hidden).
@@ -150,7 +163,9 @@ Not in this version: autofill / browser extension, biometric or "remember on thi
 
 ## Phone and sync
 
-On Android (and, built on a Mac, iOS) toodly shows a touch layout (List, Kanban, Calendar; Today from the menu). **Settings → Sync** pairs a phone with the PC (QR scanned with the camera) on the same network and keeps all data sets identical in both directions (last edit wins; deletions and new data sets travel too). Attachments, per-device preferences and the vault are not synced. Experimental: see [BUILDING.md](BUILDING.md).
+On Android (and, built on a Mac, iOS) toodly shows a touch layout (List, Kanban, Calendar; Today from the menu). **Settings → Sync** pairs a phone with the PC (QR scanned with the camera) on the same network and keeps all data sets identical in both directions (last edit wins; deletions and new data sets travel too). Notes are synced too. Attachments and per-device preferences are not synced; the vault only if you ask for it. Experimental: see [BUILDING.md](BUILDING.md).
+
+**News from sync**: new or changed to-dos, notes and passwords that arrive with a sync are announced, listed under a bell and counted on the taskbar, tray and Android app icons until you have seen them.
 
 ## About
 

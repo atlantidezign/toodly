@@ -26,13 +26,17 @@
 	import ListEditor from '../lib/components/ListEditor.svelte';
 	import QuickBar from '../lib/components/QuickBar.svelte';
 	import DragGhost from '../lib/components/DragGhost.svelte';
-	import { store, onTasksRemoved } from '../lib/store.svelte';
+	import { store, onTasksRemoved, onTasksCompleted } from '../lib/store.svelte';
 	import { nav, ui, toast, go } from '../lib/nav.svelte';
 	import { initTheme } from '../lib/theme.svelte';
 	import { startAutoBackup } from '../lib/autobackup.svelte';
 	import { initUiPrefs, uiprefs, setTourDone, restoreVaultVisibility } from '../lib/uiprefs.svelte';
 	import { startReminders } from '../lib/reminders.svelte';
 	import { startBadge } from '../lib/badge.svelte';
+	import { startNews, startTrayNews, seenTasks } from '../lib/news.svelte';
+	import NewsDialog from '../lib/components/NewsDialog.svelte';
+	import NoteModal from '../lib/components/notes/NoteModal.svelte';
+	import { notes, startNotes } from '../lib/memos.svelte';
 	import { selection, clearSelection, selectAll } from '../lib/selection.svelte';
 	import { initLang, t as tt } from '../lib/i18n.svelte';
 	import { setWorkspace } from '../lib/db';
@@ -66,6 +70,10 @@
 		// se la sincronizzazione è in uso, ogni set deve avere i trigger prima di essere modificato
 		syncApi.prepare(id).catch(() => {});
 	}
+	// vault e note non hanno il pannello del task
+	$effect(() => {
+		if (nav.scope === 'vault' || nav.scope === 'notes') ui.selectedTaskId = null;
+	});
 	// cambiando vista la selezione non ha più senso
 	$effect(() => {
 		nav.scope;
@@ -100,11 +108,15 @@
 		onTasksRemoved((ids) => {
 			if (ui.selectedTaskId && ids.includes(ui.selectedTaskId)) ui.selectedTaskId = null;
 			for (const id of ids) selection.delete(id);
+			seenTasks(ids);
 		});
+		onTasksCompleted(seenTasks);
 		initLang();
 		if (!nav.quick) initSidebar();
 		const stopReminders = nav.quick ? () => {} : startReminders();
 		const stopBadge = nav.quick ? () => {} : startBadge();
+		const stopNews = nav.quick ? startTrayNews() : startNews();
+		const stopNotes = nav.quick ? () => {} : startNotes();
 		const stopAutoBackup = nav.quick ? () => {} : startAutoBackup();
 		let timer: ReturnType<typeof setTimeout>;
 		let unlisten: (() => void) | undefined;
@@ -133,7 +145,9 @@
 		const key = (e: KeyboardEvent) => {
 			if (nav.quick) return;
 			const mod = e.ctrlKey || e.metaKey;
-			const inVault = nav.scope === 'vault' && uiprefs.showVault; // niente ricerca/annulla dei task
+			// nel vault e nelle note niente ricerca/annulla dei task
+			const inVault = (nav.scope === 'vault' && uiprefs.showVault) || nav.scope === 'notes' || !!notes.open;
+			if (notes.open) return; // la nota aperta ha i suoi tasti
 			const tgt = e.target as HTMLElement;
 			const typing = !!tgt.closest?.('input, textarea, select, [contenteditable]');
 			const overlay = !!document.querySelector('[role=menu],[role=listbox],[role=dialog]');
@@ -213,6 +227,8 @@
 			unlistenClose?.();
 			stopReminders();
 			stopBadge();
+			stopNews();
+			stopNotes();
 			stopAutoBackup();
 			clearTimeout(timer);
 			window.removeEventListener('keydown', key);
@@ -293,6 +309,8 @@
 	</div>
 	{/if}
 	<SettingsDialog />
+	<NewsDialog />
+	{#if notes.open}{#key notes.open.id}<NoteModal />{/key}{/if}
 	<FilterEditor />
 	<ListEditor />
 	{#if !isMobile}<BulkImport /><BulkBar />{/if}
@@ -315,11 +333,11 @@
 	{/if}
 	{#if toast.msg}
 		{#key toast.id}
-			<div class="fixed bottom-6 left-1/2 z-[90] flex -translate-x-1/2 items-center gap-3 rounded-xl bg-fg px-4 py-2 text-[13px] text-bg shadow-pop" in:mIn={{ y: 10 }} out:mOut={{ y: 10 }}>
+			<div data-toast class="pointer-events-auto fixed bottom-6 left-1/2 z-[90] flex -translate-x-1/2 items-center gap-3 rounded-xl bg-fg px-4 py-2 text-[13px] text-bg shadow-pop" in:mIn={{ y: 10 }} out:mOut={{ y: 10 }}>
 				<span>{toast.msg}</span>
 				{#if toast.action}
 					{@const act = toast.action}
-					<button class="rounded-md px-1.5 py-0.5 font-semibold text-accent-fg underline-offset-2 hover:underline" style="color: color-mix(in srgb, var(--accent) 70%, white)" onclick={() => { toast.msg = ''; toast.action = null; act.run(); }}>{act.label}</button>
+					<button class="rounded-md px-1.5 py-0.5 font-semibold text-accent-fg underline-offset-2 hover:underline" style="color: color-mix(in srgb, var(--accent) 70%, white)" onclick={() => { const { run } = act; toast.msg = ''; toast.action = null; run(); }}>{act.label}</button>
 				{/if}
 			</div>
 		{/key}

@@ -4,6 +4,7 @@
 	import { List as ListIcon, Columns3, CalendarDays, Menu, Search, X, RefreshCw } from '@lucide/svelte';
 	import Sidebar from './Sidebar.svelte';
 	import TaskDrawer from './TaskDrawer.svelte';
+	import NewsButton from './NewsButton.svelte';
 	import { t } from '../i18n.svelte';
 	import { store } from '../store.svelte';
 	import { nav, go, ui } from '../nav.svelte';
@@ -28,8 +29,10 @@
 	] as const;
 
 	const SMART: Record<string, string> = { today: 'Oggi', next7: 'Prossimi 7 giorni', important: 'Importanti', all: 'Tutti i task', inbox: 'Inbox' };
+	const isTool = $derived(nav.scope === 'vault' || nav.scope === 'notes');
 	const title = $derived.by(() => {
 		if (nav.scope === 'vault') return t('Vault password');
+		if (nav.scope === 'notes') return t('Note');
 		const s = parseScope(nav.scope);
 		if (s.kind === 'list') return store.listOf(s.id)?.name ?? t('Lista');
 		if (s.kind === 'tag') return '#' + s.id;
@@ -49,7 +52,7 @@
 			} else if (drawer) drawer = false;
 			else if (vaultNav.close?.()) {
 				/* chiuso il dettaglio del vault */
-			} else if (nav.scope === 'vault') go({ scope: 'today' });
+			} else if (nav.scope === 'vault' || nav.scope === 'notes') go({ scope: 'today' });
 			else if (ui.selectedTaskId) ui.selectedTaskId = null;
 			else if (nav.mode !== 'list') go({ mode: 'list' });
 			else void exit(0);
@@ -74,17 +77,18 @@
 	<header class="flex h-14 shrink-0 items-center gap-1 border-b border-border px-2">
 		<button class="icon-btn size-11" aria-label={t('Menu')} onclick={() => (drawer = true)}><Menu size={22} /></button>
 		<h1 class="min-w-0 flex-1 truncate px-1 text-[17px] font-semibold tracking-tight">{title}</h1>
+		<NewsButton mobile />
 		{#if sync.remotes > 0}
 			<button class="icon-btn relative size-11" aria-label={syncLabel} disabled={sync.busy} onclick={() => syncAll(true)}>
 				<RefreshCw size={19} class={sync.busy ? 'animate-spin' : ''} />
 				{#if link && !sync.busy}<span class="absolute top-2 right-2 size-2.5 rounded-full border-2 border-panel {link === 'ok' ? 'bg-emerald-500' : 'bg-p3'}" aria-hidden="true"></span>{/if}
 			</button>
 		{/if}
-		{#if nav.scope !== 'vault'}<button class="icon-btn size-11" aria-label={t('Cerca')} onclick={() => (ui.searchOpen = true)}><Search size={20} /></button>{/if}
+		{#if !isTool}<button class="icon-btn size-11" aria-label={t('Cerca')} onclick={() => (ui.searchOpen = true)}><Search size={20} /></button>{/if}
 	</header>
 
-	{#if nav.scope === 'vault'}
-		<!-- il vault ha la sua barra -->
+	{#if isTool}
+		<!-- vault e note hanno la loro barra -->
 	{:else if nav.mode === 'kanban'}
 		<div class="flex shrink-0 gap-1 border-b border-border px-3 py-1.5">
 			{#each [['status', 'Per stato'], ['priority', 'Per priorità']] as [id, label]}
@@ -108,7 +112,7 @@
 		<TaskDrawer />
 	</div>
 
-	{#if nav.scope !== 'vault'}
+	{#if !isTool}
 	<nav class="flex shrink-0 border-t border-border bg-elev" style="padding-bottom: env(safe-area-inset-bottom)" aria-label={t('Viste')}>
 		{#each tabs as tab (tab.id)}
 			<button

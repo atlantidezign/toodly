@@ -6,11 +6,12 @@ import { showToast } from './nav.svelte';
 import { t } from './i18n.svelte';
 import { isMobile } from './platform';
 
-export const vault = $state<{ status: VaultStatus | null; headers: VaultHeader[]; audit: VaultAuditFinding[]; loading: boolean }>({
+export const vault = $state<{ status: VaultStatus | null; headers: VaultHeader[]; audit: VaultAuditFinding[]; loading: boolean; /** voce da aprire appena la vista del vault è sbloccata */ openId: string | null }>({
 	status: null,
 	headers: [],
 	audit: [],
-	loading: false
+	loading: false,
+	openId: null
 });
 
 /** Messaggio leggibile per un errore del backend. */

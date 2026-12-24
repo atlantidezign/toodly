@@ -1,6 +1,6 @@
 {
   "name": "toodly",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "description": "App desktop per la gestione dei task personali in stile TickTick: liste, Kanban, calendario, set di dati multi-finestra. Tauri v2 + SvelteKit.",
   "keywords": [
     "todo",
@@ -74,6 +74,14 @@
     "@tauri-apps/plugin-dialog": "^2.8.2",
     "@tauri-apps/plugin-notification": "^2.0.0",
     "@tauri-apps/plugin-sql": "^2.5.0",
+    "@tiptap/core": "^3.35.3",
+    "@tiptap/extension-highlight": "^3.35.3",
+    "@tiptap/extension-image": "^3.35.3",
+    "@tiptap/extension-list": "^3.35.3",
+    "@tiptap/extension-table": "^3.35.3",
+    "@tiptap/markdown": "^3.35.3",
+    "@tiptap/pm": "^3.35.3",
+    "@tiptap/starter-kit": "^3.35.3",
     "bits-ui": "^2.19.5",
     "dompurify": "^3.4.16",
     "marked": "^18.1.0",

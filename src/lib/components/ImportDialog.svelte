@@ -78,6 +78,7 @@
 					groups: plan.counts.groups,
 					files: plan.counts.attachments
 				})}
+				{#if plan.memos.length}{tt('Note: {n}. «Accoda» aggiunge quelle che mancano, «Sovrascrivi» sostituisce quelle attuali.', { n: plan.memos.length })}{/if}
 			</p>
 			<div class="space-y-2">
 				<button class="flex w-full items-start gap-3 rounded-xl border border-border p-3 text-left transition-colors hover:border-accent/60 hover:bg-hover" disabled={busy} onclick={() => run(importAppendSets, tt('Set di dati importati'), false)}>

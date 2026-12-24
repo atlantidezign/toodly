@@ -6,6 +6,8 @@
 	import Modal from './Modal.svelte';
 	import { ui, nav, go, showToast, askConfirm } from '../nav.svelte';
 	import { resetAllData } from '../backup';
+	import { memoApi } from '../memos';
+	import { invoke } from '@tauri-apps/api/core';
 	import { theme, setTheme, setThemeStyle, isDarkOnly, THEME_STYLES, type Theme, type ThemeStyle } from '../theme.svelte';
 	import { quitApp } from '../windowing';
 	import { t as tt, i18n, setLang, type Lang } from '../i18n.svelte';
@@ -13,7 +15,7 @@
 	import SyncSettings from './SyncSettings.svelte';
 	import { isMobile } from '../platform';
 	import { ECONOMY_VIEWS } from '../economy.svelte';
-	import { uiprefs, setShowBadge, setPromptDone, setDensity, setTextScale, setShowNumbers, setShowEconomy, setShowVault, setVaultIdle, setVaultClip, setEconomyIn, setRemindersEnabled, setAllDayTime } from '../uiprefs.svelte';
+	import { uiprefs, setShowBadge, setShowNews, setPromptDone, setDensity, setTextScale, setShowNumbers, setShowEconomy, setShowVault, setVaultIdle, setVaultClip, setEconomyIn, setRemindersEnabled, setAllDayTime } from '../uiprefs.svelte';
 	import { testNotification } from '../reminders.svelte';
 	import { vaultApi } from '../vault';
 	import { refreshStatus } from '../vault.svelte';
@@ -67,7 +69,7 @@
 		open = false;
 		askConfirm({
 			title: tt('Cancella tutti i dati'),
-			message: tt('Sei sicuro di voler cancellare completamente tutti i dati? Verranno eliminati per sempre tutti i set di dati con i loro task, liste, gruppi, note e allegati, oltre alle preferenze locali. L\'operazione non si può annullare: se vuoi conservare qualcosa, esporta prima un backup da «Dati».'),
+			message: tt('Sei sicuro di voler cancellare completamente tutti i dati? Verranno eliminati per sempre tutti i set di dati con i loro task, liste, gruppi, note e allegati, oltre alle preferenze locali. Le Note e il vault password restano: hanno i loro tasti qui sotto. L\'operazione non si può annullare: se vuoi conservare qualcosa, esporta prima un backup da «Dati».'),
 			label: tt('Cancella tutto'),
 			danger: true,
 			run: async () => {
@@ -79,6 +81,68 @@
 				}
 			}
 		});
+	}
+
+	/** Cancellazione di Note o vault: due conferme di seguito, poi solo i dati di questo dispositivo. */
+	function confirmTwice(first: { title: string; message: string }, last: string, label: string, kind: 'memo' | 'vault', done: string, run: () => Promise<unknown>) {
+		open = false;
+		askConfirm({
+			...first,
+			label: tt('Continua'),
+			danger: true,
+			run: () => {
+				// la seconda finestra si apre a chiusura avvenuta della prima
+				setTimeout(() => {
+					askConfirm({
+						title: tt('Attenzione, attenzione!'),
+						message: last,
+						label,
+						danger: true,
+						run: async () => {
+							try {
+								await run();
+								await invoke('news_clear', { kind }).catch((e) => console.error(e));
+								showToast(done);
+							} catch (e) {
+								console.error(e);
+								showToast(tt('Operazione non riuscita'));
+							}
+						}
+					});
+				}, 250);
+			}
+		});
+	}
+
+	function wipeNotes() {
+		confirmTwice(
+			{
+				title: tt('Cancella le note'),
+				message: tt('Tutte le note di questo dispositivo, cestino compreso, verranno eliminate per sempre. Se vuoi conservarle, esporta prima un backup da «Dati». Con la sincronizzazione attiva, quelle presenti sull\'altro dispositivo torneranno qui: per eliminarle ovunque spegni la sincronizzazione sul PC, cancellale su entrambi e poi riaccendila.')
+			},
+			tt('Stai per cancellare tutte le note. Non si può annullare. Sei proprio sicuro?'),
+			tt('Cancella le note'),
+			'memo',
+			tt('Note cancellate'),
+			() => memoApi.wipe()
+		);
+	}
+
+	function wipeVault() {
+		confirmTwice(
+			{
+				title: tt('Cancella il vault'),
+				message: tt('Il vault password di questo dispositivo verrà eliminato per sempre, con tutte le voci, la master password e la chiave di recupero. Se vuoi conservarlo, fai prima una copia o un export dal vault. Con la sincronizzazione del vault attiva, quello presente sull\'altro dispositivo tornerà qui: per eliminarlo ovunque spegni la sincronizzazione sul PC, cancellalo su entrambi e poi riaccendila.')
+			},
+			tt('Stai per cancellare tutte le password. Non si può annullare. Sei proprio sicuro?'),
+			tt('Cancella il vault'),
+			'vault',
+			tt('Vault cancellato'),
+			async () => {
+				await vaultApi.discard();
+				await refreshStatus();
+			}
+		);
 	}
 
 	async function toggleAutostart(v: boolean) {
@@ -180,6 +244,19 @@
 						<div class="flex-1 text-[12.5px]">{tt('Ora predefinita per i task senza orario')}</div>
 						<input type="time" class="field w-28" value={uiprefs.allDayTime} onchange={(e) => setAllDayTime(e.currentTarget.value)} />
 						<button class="btn" onclick={testNotification}>{tt('Prova')}</button>
+					</div>
+					<div class="flex items-center gap-3">
+						<div class="flex-1">
+							<div class="font-medium">{tt('Novità dalla sincronizzazione')}</div>
+							<div class="text-[12px] text-muted">{isMobile ? tt("Un avviso quando dal PC arrivano todo, note o password nuovi o cambiati, e il loro numero sull'icona dell'app finché non li hai visti. Il numero dipende dalle notifiche di Android: devono essere consentite.") : tt("Un avviso quando da un altro dispositivo arrivano todo, note o password nuovi o cambiati, e il loro numero (con il «+») sulle icone della barra delle applicazioni e del tray finché non li hai visti.")}</div>
+						</div>
+						<Switch.Root
+							checked={uiprefs.showNews}
+							onCheckedChange={setShowNews}
+							class="relative h-6 w-10 shrink-0 rounded-full bg-hover transition-colors data-[state=checked]:bg-accent disabled:opacity-40"
+						>
+							<Switch.Thumb class="block size-5 translate-x-0.5 rounded-full bg-white shadow transition-transform data-[state=checked]:translate-x-[18px]" />
+						</Switch.Root>
 					</div>
 					{#if !isMobile}
 					<div class="flex items-center gap-3">
@@ -339,6 +416,20 @@
 							<div class="text-[12px] text-muted">{tt('Elimina definitivamente tutti i set, i task, gli allegati e le preferenze.')}</div>
 						</div>
 						<button class="btn text-p3" onclick={wipeAll}><Eraser size={14} />{tt('Cancella…')}</button>
+					</div>
+					<div class="flex items-center gap-3">
+						<div class="flex-1">
+							<div class="font-medium text-p3">{tt('Cancella le note')}</div>
+							<div class="text-[12px] text-muted">{tt('Elimina definitivamente le note di questo dispositivo.')}</div>
+						</div>
+						<button class="btn text-p3" onclick={wipeNotes}><Eraser size={14} />{tt('Cancella…')}</button>
+					</div>
+					<div class="flex items-center gap-3">
+						<div class="flex-1">
+							<div class="font-medium text-p3">{tt('Cancella il vault')}</div>
+							<div class="text-[12px] text-muted">{tt('Elimina definitivamente il vault password di questo dispositivo.')}</div>
+						</div>
+						<button class="btn text-p3" onclick={wipeVault}><Eraser size={14} />{tt('Cancella…')}</button>
 					</div>
 				</section>
 

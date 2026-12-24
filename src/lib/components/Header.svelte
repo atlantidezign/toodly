@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { DropdownMenu } from 'bits-ui';
 	import { List as ListIcon, Columns3, CalendarDays, ChartGantt, Network, Orbit, TrainFront, StickyNote, Route, Grid2x2, LayoutDashboard, Mountain, TreeDeciduous, CalendarClock, Coins, ArrowUpDown, ChevronLeft, ChevronRight, Check, Undo2, Redo2, CircleAlert, LoaderCircle, Search } from '@lucide/svelte';
+	import NewsButton from './NewsButton.svelte';
 	import { t } from '../i18n.svelte';
 	import { store } from '../store.svelte';
 	import { nav, go, ui } from '../nav.svelte';
@@ -33,9 +34,13 @@
 	] as const;
 
 	const isVault = $derived(nav.scope === 'vault' && uiprefs.showVault);
+	const isNotes = $derived(nav.scope === 'notes');
+	/** vault e note non hanno le viste e gli strumenti dei task */
+	const isTool = $derived(isVault || isNotes);
 	const SMART: Record<string, string> = { today: 'Oggi', next7: 'Prossimi 7 giorni', important: 'Importanti', all: 'Tutti i task', inbox: 'Inbox' };
 	const title = $derived.by(() => {
 		if (isVault) return t('Vault password');
+		if (isNotes) return t('Note');
 		const s = parseScope(nav.scope);
 		if (s.kind === 'list') return store.listOf(s.id)?.name ?? t('Lista');
 		if (s.kind === 'tag') return '#' + s.id;
@@ -66,7 +71,7 @@
 <header class="flex h-14 shrink-0 items-center gap-3 border-b border-border px-5">
 	<h1 class="truncate text-[17px] font-semibold tracking-tight">{title}</h1>
 
-	{#if !isVault}
+	{#if !isTool}
 	<div class="relative ml-3 flex rounded-lg bg-hover p-0.5">
 		{#each shownModes as m (m.id)}
 			<button
@@ -83,8 +88,8 @@
 	{/if}
 
 	<div class="ml-auto flex items-center gap-2">
-		{#if isVault}
-			<!-- il vault ha la sua barra degli strumenti -->
+		{#if isTool}
+			<!-- vault e note hanno la loro barra degli strumenti -->
 		{:else if nav.mode === 'list'}
 			<DropdownMenu.Root>
 				<DropdownMenu.Trigger class="btn"><ArrowUpDown size={14} />{t('Ordina')}: {t(sorts.find((s) => s.id === nav.sort)?.short ?? 'Manuale').split(' ')[0]}</DropdownMenu.Trigger>
@@ -118,7 +123,8 @@
 			</div>
 		{/if}
 
-		{#if !isVault}
+		<NewsButton />
+		{#if !isTool}
 			<!-- salvataggio, ricerca, annulla e ripeti riguardano solo i task -->
 			<div class="flex items-center gap-1 border-l border-border pl-2">
 				<span class="mr-1 flex min-w-[92px] items-center justify-end gap-1 text-[11.5px]" aria-live="polite">

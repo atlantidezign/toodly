@@ -24,6 +24,7 @@ toodly is a desktop to-do app that keeps everything on your computer. This guide
 16. [Troubleshooting](#16-troubleshooting)
 17. [Password vault](#17-password-vault)
 18. [Phone and sync (experimental)](#18-phone-and-sync-experimental)
+19. [Notes](#19-notes)
 
 ## 1. First start
 
@@ -33,7 +34,7 @@ If you already have several data sets, toodly asks which one to open in each new
 
 ## 2. The window
 
-- **Sidebar (left)**: smart views (*Today*, *Next 7 days*, *Important*, *All tasks*), your **Lists**, your **Filters**, the buttons for bulk import and statistics and, at the bottom, *Settings* and *New window*. Drag the thin line between the sidebar and the main area to resize it (double-click to reset). Each window remembers its own sidebar width.
+- **Sidebar (left)**: smart views (*Today*, *Next 7 days*, *Important*, *All tasks*), your **Lists**, your **Filters**, [**Note**](#19-notes) (and *Vault password* below it, if on), the buttons for bulk import and statistics and, at the bottom, *Settings* and *New window*. Drag the thin line between the sidebar and the main area to resize it (double-click to reset). Each window remembers its own sidebar width.
 - **Header**: the view switcher (*List*, *Kanban*, *Calendar*, *Gantt*, *Graph*, *Orbit*, *Metro*, *Cork*, *Road*, *Matrix*, *Mosaic*, *Ridge*, *Grove*, *Slot*; only the icon is always visible, the name shows for the active view or on hover), sorting and grouping options, and the calendar navigation.
 - **Main area**: your tasks in the selected view.
 - **Detail panel (right)**: opens when you click a task. Click outside it, or press **Esc**, to close it.
@@ -356,7 +357,7 @@ toodly puts an icon in the system tray.
 - **Left click**: brings back the last window you used.
 - **Right click**: *Open New Window*, *New Quick Task*, *Quit*.
 
-When you close the **last** window, toodly asks whether to **Quit** or **Stay in tray**. If it stays, it keeps running in the background and the global shortcut keeps working. *Quit* from the tray menu closes the app completely.
+When you close the **last** window, toodly asks whether to **Quit** or **Stay in tray**. If it stays, it keeps running in the background: reminders, automatic backup and the global shortcut keep working, and the window comes back as you left it. *Quit* from the tray menu closes the app completely.
 
 ### Quick Add
 
@@ -366,7 +367,7 @@ If the shortcut does nothing, another application may already be using it. On Li
 
 ### Autostart
 
-In **Settings** you can launch toodly when the system starts. It then restores your windows, or stays quietly in the tray if none were open.
+In **Settings** you can launch toodly when the system starts. It then restores your windows, or stays quietly in the tray if you had left it there.
 
 ## 12. Backup and restore
 
@@ -394,7 +395,9 @@ In **Settings → Data → Automatic backup** choose how often (daily/weekly), t
 
 ### Delete all data
 
-**Settings → Delete all data → Delete…** permanently removes every data set, task, attachment and local preference. One window with an empty "Main data" set remains. The language is kept. Export a backup first if you might need anything.
+**Settings → Delete all data → Delete…** permanently removes every data set, task, attachment and local preference (notes and the password vault stay). One window with an empty "Main data" set remains. The language is kept. Export a backup first if you might need anything.
+
+Notes and the vault have their own buttons just below, **Delete notes** and **Delete vault**. Each asks for confirmation twice and only deletes what is on this device. With sync on, the copy on the other device comes back: to delete it everywhere, turn sync off on the PC, delete on both devices, then turn it back on.
 
 ## 13. Settings
 
@@ -416,6 +419,7 @@ Open **Settings** from the sidebar.
 |---|---|
 | `Ctrl/Cmd + Shift + Space` | Quick Add (works system-wide) |
 | `Ctrl/Cmd + N` | New window |
+| `Ctrl/Cmd + Alt + N` | New note (works system-wide) |
 | `Ctrl/Cmd + Shift + I` | Add multiple tasks from text |
 | `Ctrl/Cmd + A` | Select all visible tasks |
 | `Ctrl/Cmd + click` | Add or remove a task from the selection |
@@ -436,7 +440,7 @@ Open **Settings** from the sidebar.
 - **Search**: press `Ctrl+K` (or the magnifier in the header), type, narrow by list or priority, use ↑ ↓ and Enter to open a task.
 - **Undo**: `Ctrl+Z` reverts the last operations, even deletions; right after deleting you can click *Undo* in the notice. `Ctrl+Y` redoes.
 - **Reminders**: open a task and choose *Reminder* (it needs a due date; without a start time the default time from Settings is used). Allow notifications if the system asks. Notifications arrive while toodly is running, also in the tray.
-- **Icon counter**: the toodly icon in the taskbar shows a small circle with the number of open tasks that are overdue or due today, summed over all your data sets (in the toodly purple). It updates every minute and after each change; turn it off in Settings → Reminders. On Windows it is a taskbar overlay, on macOS and Linux the badge count.
+- **Icon counter**: the toodly icon in the taskbar shows a small circle with the number of open tasks that are overdue or due today, summed over all your data sets (in the toodly purple). It updates every minute and after each change; turn it off in Settings → Reminders. On Windows it is a taskbar overlay, on macOS and Linux the badge count. While there is unseen news from sync the circle shows that instead, with a plus sign (`+3`): see [chapter 18](#18-phone-and-sync-experimental).
 - **Statistics**: the chart icon in the sidebar, below *Filters*.
 - **Tour**: Settings → *Getting started* shows the welcome tour again.
 
@@ -451,7 +455,7 @@ Turn on **Milestone** in a task to show it as a diamond. *Critical path* highlig
 
 ## 15. Where your data is stored
 
-Everything is stored locally; toodly has no account and sends nothing to the internet.
+Everything is stored locally; toodly has no account and sends nothing to the internet. Notes are in `memos.db`, next to the databases.
 
 | System | Databases (one per data set), `datasets.json` | Window layout, attachments, language |
 |---|---|---|
@@ -526,8 +530,19 @@ toodly can run on an Android phone and stay in step with the PC over your home W
 
 If the PC address shown does not work (several network cards, VPN), type the right address in *PC address* before pairing.
 
+### News from sync
+When a sync brings something new or changed, toodly says so and counts it until you have seen it:
+- a message in the app, or a system notification on the PC when no toodly window is in front (also from the tray);
+- a **bell** with the number at the top: it lists the to-dos, notes and passwords that arrived. Click one to open it; *Got it* (or closing the list) marks them as seen. With the vault locked, passwords are only counted: unlock it to see which ones;
+- a dot next to each unseen item in the List view and in the vault;
+- the number **on the icons**: taskbar (`+3`) and tray on the PC, app icon on the phone.
+
+An item is *seen* when you open it, complete it, or close the list of news. Not counted: the first sync with a device, a simple reordering, deletions, and changes to lists, groups or filters. A new note counts as a change of its task. Each device keeps its own count. The switch is in *Settings → Reminders*.
+
+**On Android** an app cannot write a number on its own icon: the home screen takes it from the app's active notifications. So notifications must be allowed for toodly, and dismissing the notification also removes the number (until the next news). On Samsung phones choose the number instead of the dot in *Settings → Notifications → Advanced settings → App icon badges*. Other home screens may show only a dot. The phone syncs only while the app is open, so its icon cannot announce changes made on the PC while the app is closed.
+
 ### What is synced
-All data sets (tasks, lists, groups, notes, filters, dependencies). If the same item is edited on both sides, the **last edit wins**; a deletion beats an older edit, and a newer edit beats an older deletion. A data set created on one side appears on the other (from the phone, once it has something in it); deleting a set is not copied. Not synced: attachments and the settings of each device (language, theme, view…). The password vault is synced only if you ask for it (next section).
+All data sets (tasks, lists, groups, task comments, filters, dependencies) and your [Notes](#19-notes), which have their own rule for conflicts. If the same item is edited on both sides, the **last edit wins**; a deletion beats an older edit, and a newer edit beats an older deletion. A data set created on one side appears on the other (from the phone, once it has something in it); deleting a set is not copied. Not synced: attachments and the settings of each device (language, theme, view…). The password vault is synced only if you ask for it (next section).
 
 ### The password vault on the phone
 Turn on **Settings → Sync → Sync the password vault too** on **both** devices. After the next sync the phone shows *Vault password* in its menu. Only encrypted data travels; the **master password is never sent** — you type it on the phone the first time (and each time the vault locks). Entries added or edited on either side reach the other; changing the master password on one device makes the other ask for the new one. The phone can search, copy passwords and codes, show the two-factor code, add and edit entries (with the camera to scan a TOTP QR code); import/export and the encrypted backup stay on the PC. The password check is there too (shield button); ignored warnings are remembered separately on each device. The vault screen blocks screenshots and the recent-apps preview, and the vault locks when you leave the app for more than 30 seconds. A lost phone holds an encrypted copy protected only by your master password: use a long one.
@@ -539,4 +554,26 @@ If the two devices already have *different* vaults they cannot be merged: Settin
 - Keep the clocks automatic on both devices.
 - *Remove* a device in the PC's Sync settings to stop it from syncing; the phone can *Disconnect* from its side.
 - On the phone the layout is simplified: List, Kanban and Calendar, a full-screen task panel, no tray/shortcuts/several windows.
+
+## 19. Notes
+
+*Note* in the sidebar opens your notes. They are the same whatever data set is open.
+
+### Writing
+*New note* (the round **+** on the phone, `Ctrl+Alt+N` from anywhere on the PC, or *New Note* in the tray). The title is optional. Type, or paste Markdown and it is formatted; `- `, `1. `, `# ` and `[ ] ` at the start of a line work as you type. The toolbar adds styles and pictures (you can also paste or drop them). The icon next to the title changes icon and colour; the pin keeps the note on top. There is no Save button: the note is saved by itself a moment after each change, and when you close it, its window or toodly; the line at the bottom says so, with the time of the last save. The note uses the whole width of its window. A very wide drawing made on the PC looks smaller on the phone.
+
+### Drawing
+Press **Drawing** to switch to drawing mode (or touch the empty space below the text with a pen): the first time, a drawing area appears where you can use mouse, finger or pen; afterwards the switch only takes you back to the drawing. **New drawing**, before the drawing tools, adds another area (an empty one is reused). Choose pen, highlighter or eraser, a colour and a width; *Undo* takes back strokes. To scroll, use **two fingers** on the drawing, or one finger outside it. While the pen touches the screen, fingers are ignored so that your palm leaves no marks. The bin on the area removes the whole drawing. Press **Text** to keep writing below it.
+
+### Finding
+Search looks in titles and text (not in handwriting). Sort by date or title; on the PC choose rows (two per row in a wide window) or grid. To delete a note press the bin button on its card or at the top of the open note and confirm (*Undo* then appears in the message). Deleted notes stay in the **trash** (bin icon in the toolbar) for 30 days and can be restored from there.
+
+### Other actions (⋮)
+*Turn into task*, *Copy as Markdown*, *Export as Markdown* and *Export drawing as image* (PC).
+
+### Share from other apps (Android)
+In another app choose *Share → toodly*: the text, link or pictures become a new note.
+
+### PC and phone
+Notes travel with the normal sync; closing a note on the phone syncs at once if the PC is reachable. Update toodly on **both** devices: an older version does not exchange notes (they wait, nothing is lost). If a note was changed on both sides, it is marked *to choose*: open it, compare the two versions and keep one, or decide later.
 

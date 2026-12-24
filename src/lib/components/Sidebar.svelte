@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Sun, CalendarRange, Flag, Layers, Plus, Settings, AppWindow, Filter as FilterIcon, FilterX, FileDown, Pencil, ListPlus, ChartColumn, Hash, Lock, Database, RefreshCw, ChevronRight } from '@lucide/svelte';
+	import { Sun, CalendarRange, Flag, Layers, Plus, Settings, AppWindow, Filter as FilterIcon, FilterX, FileDown, Pencil, ListPlus, ChartColumn, Hash, Lock, Database, RefreshCw, ChevronRight, NotebookPen } from '@lucide/svelte';
 	import { t, locale } from '../i18n.svelte';
 	import MoneyChip from './MoneyChip.svelte';
 	import { ecoShow, sumOf } from '../economy.svelte';
@@ -30,6 +30,8 @@
 		if (mobile) listDatasets().then((l) => (setName = l.find((d) => d.id === id)?.name ?? '')).catch(() => {});
 	});
 	import { uiprefs } from '../uiprefs.svelte';
+	import { newsIn } from '../news.svelte';
+	import { notes } from '../memos.svelte';
 
 	const smart = [
 		{ id: 'today', label: 'Oggi', icon: Sun },
@@ -90,7 +92,9 @@
 			<button class="icon-btn mr-0.5 size-6 opacity-0 group-hover:opacity-100 max-sm:hidden" aria-label={t('Modifica')} onclick={edit}><Pencil size={12} /></button>
 		{/if}
 		{#if listMoney[id]}<MoneyChip money={listMoney[id]} class="mr-1.5" />{/if}
-		<span class="mr-2.5 text-[11.5px] text-muted tabular-nums">{counts[id] || ''}</span>
+		{#if id === 'notes' && newsIn('memo')}<span class="mr-1.5 grid h-4 min-w-4 place-items-center rounded-full bg-accent px-1 text-[10px] font-semibold text-white tabular-nums" title={t('Novità dalla sincronizzazione')}>{newsIn('memo')}</span>{/if}
+		{#if id === 'vault' && newsIn('vault')}<span class="mr-1.5 grid h-4 min-w-4 place-items-center rounded-full bg-accent px-1 text-[10px] font-semibold text-white tabular-nums" title={t('Novità dalla sincronizzazione')}>{newsIn('vault')}</span>{/if}
+		<span class="mr-2.5 text-[11.5px] text-muted tabular-nums">{(id === 'notes' ? notes.list.length : counts[id]) || ''}</span>
 	</div>
 {/snippet}
 
@@ -153,10 +157,10 @@
 			<button class="icon-btn" aria-label={t('Statistiche')} title={t('Statistiche')} onclick={() => (ui.statsOpen = true)}><ChartColumn size={16} /></button>
 		</div>
 
-		{#if uiprefs.showVault}
-			<div class="px-2.5 py-2.5"><div class="border-t border-border"></div></div>
-			{@render item('vault', 'Vault password', null, Lock, undefined, false)}
-		{/if}
+		<div class="px-2.5 py-2.5"><div class="border-t border-border"></div></div>
+		{@render item('notes', 'Note', null, NotebookPen, undefined, false)}
+		<!-- il vault resta sempre l'ultima voce -->
+		{#if uiprefs.showVault}{@render item('vault', 'Vault password', null, Lock, undefined, false)}{/if}
 	</div>
 
 	{#if mobile}

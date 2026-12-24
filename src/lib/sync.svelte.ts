@@ -61,7 +61,16 @@ export interface VaultSummary {
 	received: number;
 	applied: number;
 }
+export interface MemoSummary {
+	/** ok, unsupported (l'altro dispositivo non conosce ancora le note) */
+	state: string;
+	sent: number;
+	received: number;
+	applied: number;
+	conflicts: number;
+}
 export interface SyncSummary {
+	memos: MemoSummary | null;
 	vault: VaultSummary | null;
 	stores: StoreSummary[];
 	at: string;
@@ -196,6 +205,7 @@ export async function syncAll(manual: boolean): Promise<void> {
 	try {
 		if (!(await ensureLocalNetwork(manual))) throw new Error(t(LOCAL_NET_DENIED));
 		let applied = 0;
+		let conflicts = 0;
 		const arrived: StoreSummary[] = [];
 		for (const r of s.remotes) {
 			current = r.id;
@@ -203,6 +213,8 @@ export async function syncAll(manual: boolean): Promise<void> {
 			sync.links[r.id] = { state: 'ok', error: '' };
 			arrived.push(...sum.stores);
 			applied += sum.stores.reduce((n, x) => n + x.applied + x.deleted, 0);
+			applied += sum.memos?.applied ?? 0;
+			conflicts += sum.memos?.conflicts ?? 0;
 			sync.vault = sum.vault?.state ?? '';
 			if (sum.vault?.applied) {
 				applied += sum.vault.applied;
@@ -217,6 +229,7 @@ export async function syncAll(manual: boolean): Promise<void> {
 		});
 		// l'avviso del conflitto non si ripete a ogni giro automatico
 		if (sync.vault === 'conflict' && (manual || vaultBefore !== 'conflict')) showToast(t('Il vault di questo dispositivo è diverso da quello dell\'altro: scegli quale tenere in Impostazioni → Sincronizzazione.'));
+		else if (conflicts > 0) showToast(t('Note modificate su due dispositivi: aprile per scegliere quale versione tenere.'));
 		else if (opened) showToast(t('Dati arrivati dal PC: ora vedi il set «{n}»', { n: opened }));
 		else if (manual) showToast(applied > 0 ? t('Sincronizzato: {n} modifiche ricevute', { n: applied }) : t('Sincronizzato: tutto aggiornato'));
 	} catch (e) {

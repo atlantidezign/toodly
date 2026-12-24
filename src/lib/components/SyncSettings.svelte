@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { invoke } from '@tauri-apps/api/core';
 	import { onDestroy, tick, untrack } from 'svelte';
 	import { Switch } from 'bits-ui';
 	import { RefreshCw, QrCode, Trash2, Link, Copy, ScanLine, CircleCheck, TriangleAlert } from '@lucide/svelte';
@@ -91,6 +92,7 @@
 			danger: true,
 			run: async () => {
 				await vaultApi.discard();
+				await invoke('news_clear', { kind: 'vault' }).catch(() => {});
 				sync.vault = '';
 				await syncAll(true);
 				await load();

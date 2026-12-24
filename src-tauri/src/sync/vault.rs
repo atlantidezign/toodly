@@ -8,6 +8,7 @@ use base64::{engine::general_purpose::URL_SAFE_NO_PAD as B64, Engine};
 use serde::{Deserialize, Serialize};
 
 use super::engine::{iso_to_ms, ms_to_iso};
+use super::news::{self, Touched, What};
 use crate::vault::crypto::KdfParams;
 use crate::vault::store::{Meta, RawItem, Store};
 use crate::vault::VAULT_FORMAT;
@@ -36,10 +37,12 @@ pub struct WireItem {
     pub ct: String,
 }
 
-#[derive(Debug, Default, Clone, Copy, PartialEq)]
+#[derive(Debug, Default, Clone, PartialEq)]
 pub struct Applied {
     pub items: u32,
     pub meta_changed: bool,
+    /// Voci (o gruppi: da cifrati non si distinguono) da segnalare all'utente.
+    pub touched: Vec<Touched>,
 }
 
 fn dec(s: &str) -> Result<Vec<u8>, String> {
@@ -155,14 +158,17 @@ pub fn apply_since(store: &Store, meta: Option<&WireMeta>, items: &[WireItem], b
             }
         }
         for r in &raws {
-            let take = match store.get_item(&r.id).map_err(|e| e.to_string())? {
-                None => true,
-                Some(l) => item_wins(r, &l),
-            };
-            if take {
-                if let (Some(base), Some(l)) = (baseline, store.get_item(&r.id).map_err(|e| e.to_string())?) {
+            let old = store.get_item(&r.id).map_err(|e| e.to_string())?;
+            if old.as_ref().map(|l| item_wins(r, l)).unwrap_or(true) {
+                match &old {
+                    _ if r.deleted => news::touch(&mut out.touched, news::VAULT, &r.id, What::Deleted),
+                    Some(l) if !l.deleted && l.ct == r.ct => {}
+                    Some(l) if !l.deleted => news::touch(&mut out.touched, news::VAULT, &r.id, What::Changed),
+                    _ => news::touch(&mut out.touched, news::VAULT, &r.id, What::New),
+                }
+                if let (Some(base), Some(l)) = (baseline, &old) {
                     if !l.deleted && l.ct != r.ct && l.updated_at.as_str() > base {
-                        store.archive_overwritten(&l, &ms_to_iso(super::engine::now_ms())).map_err(|e| e.to_string())?;
+                        store.archive_overwritten(l, &ms_to_iso(super::engine::now_ms())).map_err(|e| e.to_string())?;
                     }
                 }
                 store.put_item(r).map_err(|e| e.to_string())?;
@@ -287,6 +293,24 @@ mod tests {
         assert_eq!(list.len(), 1);
         pc.discard_overwritten(list[0].seq).unwrap();
         assert!(pc.list_overwritten().unwrap().is_empty());
+    }
+
+    #[test]
+    fn news_tell_new_changed_and_deleted_entries() {
+        let mut pc = new_vault("pw-pw-pw-pw-7");
+        let ph = Vault::open_empty_for_test();
+        let send = |pc: &Vault, ph: &Vault| {
+            let m = pc.store_ref().meta().unwrap().map(|m| wire_meta(&m));
+            let r = apply(ph.store_ref(), m.as_ref(), &collect(pc.store_ref(), "").unwrap()).unwrap();
+            r.touched.into_iter().map(|t| t.what).collect::<Vec<_>>()
+        };
+        let id = pc.save_item(None, entry("Banca"), "2026-01-01T10:00:00.000Z").unwrap().id;
+        assert_eq!(send(&pc, &ph), [What::New]);
+        assert!(send(&pc, &ph).is_empty());
+        pc.save_item(Some(&id), entry("Banca 2"), "2026-01-01T11:00:00.000Z").unwrap();
+        assert_eq!(send(&pc, &ph), [What::Changed]);
+        pc.delete_item(&id, "2026-01-01T12:00:00.000Z").unwrap();
+        assert_eq!(send(&pc, &ph), [What::Deleted]);
     }
 
     #[test]

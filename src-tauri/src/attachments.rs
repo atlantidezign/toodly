@@ -119,6 +119,15 @@ pub async fn open_external(app: AppHandle, url: String) -> Result<(), String> {
 }
 
 /// Scrive un file di testo scelto dall'utente (es. l'esportazione di una lista in Markdown).
+/// Scrive un `data:` URL in base64 (es. il PNG di un disegno) nel file scelto dall'utente.
+#[tauri::command]
+pub async fn save_data_url(path: String, data: String) -> Result<(), String> {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    let b64 = data.split_once(";base64,").map(|x| x.1).ok_or("BAD_DATA")?;
+    let bytes = STANDARD.decode(b64).map_err(|_| "BAD_DATA".to_string())?;
+    std::fs::write(&path, bytes).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 pub async fn save_text_file(path: String, content: String) -> Result<(), String> {
     std::fs::write(&path, content).map_err(|e| e.to_string())

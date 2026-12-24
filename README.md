@@ -9,7 +9,7 @@
 
 <p align="center">
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue.svg"></a>
-  <img alt="Version" src="https://img.shields.io/badge/version-1.5.0-6b3fa0.svg">
+  <img alt="Version" src="https://img.shields.io/badge/version-1.6.0-6b3fa0.svg">
   <img alt="Tauri v2" src="https://img.shields.io/badge/Tauri-v2-24C8DB.svg?logo=tauri&logoColor=white">
   <img alt="Svelte 5" src="https://img.shields.io/badge/Svelte-5-FF3E00.svg?logo=svelte&logoColor=white">
   <img alt="Platforms" src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg">
@@ -44,6 +44,10 @@ Toodly is also a small budget manager. Turn on **Settings → Economy** and ever
 - **Margin** = net revenue − (labour cost + expenses).
 
 Each list has its own **currency**, so one data set can mix euros and dollars (they are never added together). Totals roll up through groups, sub-groups and sub-tasks, and the optional **Budget** view shows revenue, costs and margin by group and by month or week, with CSV export for Excel. Chips and totals can appear in every other view too, each one with its own on/off switch. It is all off until you enable it, and amounts never end up in Mermaid or Markdown exports. See the [user guide](docs/USER_GUIDE.md#7-economy-and-budget) for the details.
+
+## Notes
+
+Quick notes next to your tasks, written on the phone while you are out and read on the PC (or the other way round). Each note is one sheet with formatted text (paste Markdown and it formats itself), pictures and hand drawings, an icon and a colour; search, pinning, a 30-day trash, and *Share → toodly* from other Android apps. If the same note changed on two devices, you choose which version to keep. See the [user guide](docs/USER_GUIDE.md#19-notes).
 
 ## Password vault
 
@@ -98,7 +102,7 @@ The same app builds for **Android** with a touch layout (List, Kanban, Calendar)
 </tr>
 </table>
 
-> **Status:** early release (1.5.0). toodly is young and has been tested mainly on Windows; bug reports and feedback are very welcome.
+> **Status:** early release (1.6.0). toodly is young and has been tested mainly on Windows; bug reports and feedback are very welcome.
 
 ## Download
 
@@ -118,6 +122,7 @@ You can also build them yourself, see [Building](#building).
 - **System tray**, global **Quick Add** shortcut (`Ctrl+Shift+Space`, `Cmd+Shift+Space` on macOS), optional autostart.
 - **Backup**: export and import everything as a single versioned `.zip`.
 - **Localized UI**: Italian (default) and English, switchable in Settings.
+- **Notes**: text, pictures and drawings, synced between PC and phone.
 - **Password vault**: an encrypted password manager with two-factor codes, folders, generator and CSV import (optional, off by default).
 - **Android companion + sync**: List, Kanban and Calendar on the phone, kept in step with the PC over your local network (and the vault, if you ask for it).
 - **Local-first**: all data lives in SQLite files on your machine. No account, no cloud.
@@ -134,8 +139,8 @@ The complete feature reference is in [docs/FEATURES.md](docs/FEATURES.md).
 | [Changelog](CHANGELOG.md) | Everyone | What changed in each version (also used as GitHub release notes) |
 | [Developer guide](docs/DEVELOPER.md) | Developers | Architecture, data model, frontend/backend contract, persistence files, conventions |
 | [Building](docs/BUILDING.md) | Developers | Build, installers per OS, Android APK, CI, releasing |
-| [Roadmap](docs/ROADMAP.md) | Developers | What is still to do, known limitations, ideas for later |
-| [Open work](docs/plans/TODO.md) | Developers | The prioritised list of what is left to build and to try on devices |
+| [Roadmap](docs/ROADMAP.md) | Developers | The general direction of the project |
+| [Open work](docs/plans/TODO.md) | Developers | The prioritised list of what is left to build and to try on devices, and ideas for later |
 | [Manual tests](docs/MANUAL_TESTS.md) | Developers | Checklist of things to try by hand before a release |
 
 ## Tech stack
@@ -176,7 +181,6 @@ See [docs/BUILDING.md](docs/BUILDING.md) for per-OS output, useful flags and CI 
 - On Linux/Wayland, global shortcuts may be unavailable.
 - If the global shortcut is already taken by another app, the error is only logged.
 - With `--autostart` (used by the autostart option) and no saved windows, the app starts directly in the tray.
-- Runtime behavior on Windows (new windows, data set file deletion) has been verified only with browser mocks and `cargo check` / unit tests.
 
 ## Contributing
 

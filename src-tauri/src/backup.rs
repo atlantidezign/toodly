@@ -27,6 +27,8 @@ pub struct AttachmentRef {
 #[derive(Serialize)]
 pub struct BackupContent {
     pub manifest: String,
+    /// le note (`memos.json`), se il backup le contiene
+    pub memos: Option<String>,
     pub workspaces: Vec<WorkspaceOut>,
 }
 
@@ -85,6 +87,7 @@ pub async fn export_zip(
     manifest: String,
     workspaces: Vec<WorkspaceDump>,
     attachments: Vec<AttachmentRef>,
+    memos: Option<String>,
 ) -> Result<u32, String> {
     let file = std::fs::File::create(&dest).map_err(|e| format!("impossibile creare il file: {e}"))?;
     let mut zip = zip::ZipWriter::new(file);
@@ -94,6 +97,10 @@ pub async fn export_zip(
     for w in &workspaces {
         zip.start_file(format!("workspaces/{}.json", safe_part(&w.id)), o).map_err(|e| e.to_string())?;
         zip.write_all(w.data.as_bytes()).map_err(|e| e.to_string())?;
+    }
+    if let Some(m) = &memos {
+        zip.start_file("memos.json", o).map_err(|e| e.to_string())?;
+        zip.write_all(m.as_bytes()).map_err(|e| e.to_string())?;
     }
     let mut n = 0u32;
     for a in &attachments {
@@ -152,17 +159,21 @@ pub async fn read_backup(path: String) -> Result<BackupContent, String> {
     if v.get("app").and_then(|x| x.as_str()) != Some("toodly") {
         return Err("NOT_BACKUP".into());
     }
-    // Prima cosa: la versione del formato di esportazione. Oggi esiste solo la 1;
-    // una futura versione 2 potrà avere un lettore diverso (nuovo ramo del match).
+    // Prima cosa: la versione del formato di esportazione. La 2 è la 1 più le note: si usa solo se ce ne sono,
+    // così una versione precedente di toodly rifiuta il file invece di perderle in silenzio.
     let version = v.get("formatVersion").and_then(|x| x.as_u64());
     match version {
         Some(1) => read_v1(&mut zip, manifest, &v),
+        Some(2) => {
+            let memos = read_entry(&mut zip, "memos.json")?;
+            Ok(BackupContent { memos: Some(memos), ..read_v1(&mut zip, manifest, &v)? })
+        }
         Some(n) => Err(format!("UNSUPPORTED_VERSION:{n}")),
         None => Err("NO_VERSION".into()),
     }
 }
 
-/// Lettore del formato di esportazione versione 1.
+/// Lettore di manifest e set di dati (uguali nelle versioni 1 e 2).
 fn read_v1(zip: &mut zip::ZipArchive<std::fs::File>, manifest: String, v: &serde_json::Value) -> Result<BackupContent, String> {
     let ids: Vec<String> = v
         .get("workspaces")
@@ -174,7 +185,7 @@ fn read_v1(zip: &mut zip::ZipArchive<std::fs::File>, manifest: String, v: &serde
         let data = read_entry(zip, &format!("workspaces/{}.json", safe_part(&id)))?;
         workspaces.push(WorkspaceOut { id, data });
     }
-    Ok(BackupContent { manifest, workspaces })
+    Ok(BackupContent { manifest, memos: None, workspaces })
 }
 
 /// Estrae gli allegati dallo ZIP nella cartella allegati dell'app (<task>/<nome>).
@@ -230,6 +241,7 @@ mod tests {
             manifest,
             vec![WorkspaceDump { id: "d-1".into(), data: r#"{"tasks":[]}"#.into() }],
             vec![AttachmentRef { ws: "d-1".into(), id: "a1".into(), name: "nota.txt".into(), path: att.to_string_lossy().to_string() }],
+            None,
         ))
         .unwrap();
         assert_eq!(n, 1);
@@ -237,6 +249,11 @@ mod tests {
         assert_eq!(back.workspaces.len(), 1);
         assert_eq!(back.workspaces[0].id, "d-1");
         assert!(back.workspaces[0].data.contains("tasks"));
+        // con le note il formato è il 2 e tornano indietro; un formato futuro si rifiuta
+        let with_notes = dir.join("n.zip").to_string_lossy().to_string();
+        let manifest2 = r#"{"app":"toodly","formatVersion":2,"workspaces":[]}"#.to_string();
+        tauri::async_runtime::block_on(export_zip(with_notes.clone(), manifest2, vec![], vec![], Some("[{}]".into()))).unwrap();
+        assert_eq!(tauri::async_runtime::block_on(read_backup(with_notes)).unwrap().memos.as_deref(), Some("[{}]"));
         // zip non toodly
         let bad = dir.join("bad.zip").to_string_lossy().to_string();
         std::fs::write(&bad, b"non e uno zip").unwrap();

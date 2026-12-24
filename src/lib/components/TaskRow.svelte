@@ -9,6 +9,7 @@
 	import { store } from '../store.svelte';
 	import { ui } from '../nav.svelte';
 	import { uiprefs } from '../uiprefs.svelte';
+	import { isNews } from '../news.svelte';
 	import { drawStrike } from '../motion';
 	import { draggable, dropzone, type DropEvent } from '../dnd.svelte';
 	import type { Task } from '../types';
@@ -95,7 +96,7 @@
 		{#if uiprefs.showNumbers && num > 0}<span class="mt-px min-w-[1.25em] shrink-0 text-right text-[13px] leading-5 font-semibold text-accent tabular-nums">{num}</span>{/if}
 		<div class="min-w-0 flex-1">
 			<div class="relative inline-block max-w-full transition-opacity duration-300 {struck ? 'opacity-45' : blocked ? 'opacity-70' : ''}">
-				<span class="block truncate text-[14px] leading-5">{task.title}</span>
+				<span class="block truncate text-[14px] leading-5">{#if isNews('task', task.id)}<span class="mr-1.5 inline-block size-2 rounded-full bg-accent align-middle" role="img" title={t('Novità dalla sincronizzazione')} aria-label={t('Novità dalla sincronizzazione')}></span>{/if}{task.title}</span>
 				{#if struck}
 					<span bind:this={strike} class="pointer-events-none absolute top-1/2 right-0 left-0 h-px bg-current" style={task.completed && !completing ? '' : 'transform:scaleX(0)'}></span>
 				{/if}

@@ -14,8 +14,11 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
 use super::engine::{self, Change};
+use super::memos as msync;
 use super::net::{self, Identity, Server};
+use super::news::Touched;
 use super::vault as vsync;
+use crate::memos::Store as MemoStore;
 use crate::vault::store::Store as VaultStore;
 
 pub const PROTOCOL: u32 = 1;
@@ -47,6 +50,15 @@ pub trait Stores: Send + Sync {
     }
     /// Il vault è cambiato per effetto di una sincronizzazione (`meta_changed`: password o chiavi diverse).
     fn vault_changed(&self, _meta_changed: bool) {}
+    /// Sono arrivati elementi nuovi, cambiati o cancellati (`store` vuoto: il vault o le note). Non viene chiamata al primo
+    /// scambio con un dispositivo: allora arriva tutto, e non è una novità.
+    fn arrived(&self, _store: &str, _touched: &[Touched]) {}
+    /// Dove sta il file delle note (nessuno: non si sincronizzano).
+    fn memos_path(&self) -> Option<PathBuf> {
+        None
+    }
+    /// Le note sono cambiate per effetto di una sincronizzazione.
+    fn memos_changed(&self) {}
     /// Un dispositivo abbinato si è fatto vivo (`paired`: si è appena abbinato).
     fn peer_seen(&self, _id: &str, _name: &str, _paired: bool) {}
 }
@@ -199,8 +211,19 @@ pub struct VaultSummary {
     pub applied: u32,
 }
 
+/// Esito della parte «note». `state`: ok, unsupported (l'altro dispositivo non le conosce ancora).
+#[derive(Debug, Serialize, Default, Clone)]
+pub struct MemoSummary {
+    pub state: String,
+    pub sent: usize,
+    pub received: usize,
+    pub applied: u32,
+    pub conflicts: u32,
+}
+
 #[derive(Debug, Serialize, Default)]
 pub struct SyncSummary {
+    pub memos: Option<MemoSummary>,
     pub vault: Option<VaultSummary>,
     pub stores: Vec<StoreSummary>,
     pub at: String,
@@ -391,7 +414,7 @@ impl Service {
                 json!({ "v": PROTOCOL, "device_id": id, "name": name, "now": engine::ms_to_iso(self.effective_now()) })
             }
             "pair" => self.op_pair(&req),
-            op @ ("ping" | "stores" | "schema" | "sync" | "vault") => {
+            op @ ("ping" | "stores" | "schema" | "sync" | "vault" | "memos") => {
                 if !self.authorized(&req) {
                     return err("non autorizzato: ripetere l'abbinamento");
                 }
@@ -401,6 +424,7 @@ impl Service {
                     "stores" => self.op_stores(&req),
                     "schema" => self.op_schema(&req),
                     "vault" => self.op_vault(&req),
+                    "memos" => self.op_memos(&req),
                     _ => self.op_sync(&req),
                 }
             }
@@ -531,6 +555,9 @@ impl Service {
                 if rep.applied + rep.deleted > 0 {
                     self.stores.changed(id);
                 }
+                if !first_exchange(req) && !rep.touched.is_empty() {
+                    self.stores.arrived(id, &rep.touched);
+                }
                 json!({ "changes": out, "cursor": cursor, "applied": rep.applied, "deleted": rep.deleted })
             }
             Err(e) => err(e),
@@ -566,7 +593,33 @@ impl Service {
             if rep.items > 0 || rep.meta_changed {
                 self.stores.vault_changed(rep.meta_changed);
             }
+            if mine.is_some() && !first_exchange(req) && !rep.touched.is_empty() {
+                self.stores.arrived("", &rep.touched);
+            }
             Ok(json!({ "state": "ok", "meta": meta, "items": out, "cursor": cursor, "applied": rep.items }))
+        };
+        run().unwrap_or_else(err)
+    }
+
+    /// Due passi: `have` (l'elenco del telefono) → note diverse ed elenco del PC; `push` → unione.
+    fn op_memos(&self, req: &Value) -> Value {
+        let Some(path) = self.stores.memos_path() else {
+            return json!({ "state": "unsupported" });
+        };
+        let run = || -> Result<Value, String> {
+            let store = MemoStore::open(&path)?;
+            if req["push"].is_null() {
+                store.gc(self.now())?;
+                return msync::offer(&store, &req["have"]);
+            }
+            let rep = msync::accept(&store, &req["push"], req["name"].as_str().unwrap_or("?"))?;
+            if rep.applied + rep.conflicts > 0 {
+                self.stores.memos_changed();
+            }
+            if !first_exchange(req) && !rep.touched.is_empty() {
+                self.stores.arrived("", &rep.touched);
+            }
+            Ok(json!({ "state": "ok", "applied": rep.applied }))
         };
         run().unwrap_or_else(err)
     }
@@ -708,8 +761,45 @@ impl Service {
         } else {
             summary.vault = Some(VaultSummary { state: "off".into(), ..Default::default() });
         }
+        summary.memos = Some(self.sync_memos(&r)?);
         self.save()?;
         Ok(summary)
+    }
+
+    fn sync_memos(&self, r: &Remote) -> Result<MemoSummary, String> {
+        let unsupported = || MemoSummary { state: "unsupported".into(), ..Default::default() };
+        let Some(path) = self.stores.memos_path() else { return Ok(unsupported()) };
+        let store = MemoStore::open(&path)?;
+        store.gc(self.now())?;
+        let first = !self.remote(&r.id)?.cursors.contains_key("__memos");
+        let reply = match self.authed(r, json!({ "op": "memos", "have": store.index()? })) {
+            Ok(v) => v,
+            // un PC con una versione precedente: le note restano qui, partiranno quando sarà aggiornato
+            Err(e) if e.starts_with("operazione sconosciuta") => return Ok(unsupported()),
+            Err(e) => return Err(e),
+        };
+        if reply["state"].as_str() != Some("ok") {
+            return Ok(unsupported());
+        }
+        let device = self.remote(&r.id)?.name;
+        let (rep, send, received) = msync::answer(&store, &reply, &device)?;
+        let sent = send.len();
+        if sent > 0 {
+            self.authed(r, json!({ "op": "memos", "push": send, "first": first }))?;
+        }
+        {
+            let mut c = self.cfg.lock().unwrap();
+            if let Some(x) = c.remotes.iter_mut().find(|x| x.id == r.id) {
+                x.cursors.insert("__memos".into(), Cursor { pushed: engine::ms_to_iso(self.now()), pulled: String::new() });
+            }
+        }
+        if rep.applied + rep.conflicts > 0 {
+            self.stores.memos_changed();
+        }
+        if !first && !rep.touched.is_empty() {
+            self.stores.arrived("", &rep.touched);
+        }
+        Ok(MemoSummary { state: "ok".into(), sent, received, applied: rep.applied, conflicts: rep.conflicts })
     }
 
     fn sync_vault(&self, r: &Remote, skew: i64) -> Result<VaultSummary, String> {
@@ -729,7 +819,9 @@ impl Service {
             vsync::shift_meta(&mut w, skew);
             w
         });
-        let resp = self.authed(r, json!({ "op": "vault", "meta": meta, "items": items, "since": cur.pulled }))?;
+        // il vault si può accendere anche molto dopo l'abbinamento: anche allora il primo scambio porta tutto
+        let first = cur.pulled.is_empty();
+        let resp = self.authed(r, json!({ "op": "vault", "meta": meta, "items": items, "since": cur.pulled, "first": first }))?;
         let state = resp["state"].as_str().unwrap_or("").to_string();
         if state != "ok" {
             return Ok(VaultSummary { state, sent: 0, received: 0, applied: 0 });
@@ -753,6 +845,9 @@ impl Service {
         if rep.items > 0 || rep.meta_changed {
             self.stores.vault_changed(rep.meta_changed);
         }
+        if !first && !rep.touched.is_empty() {
+            self.stores.arrived("", &rep.touched);
+        }
         Ok(VaultSummary { state: "ok".into(), sent, received, applied: rep.items })
     }
 
@@ -767,7 +862,9 @@ impl Service {
         let mut mine = engine::collect(&conn, &cur.pushed).map_err(|e| e.0)?;
         engine::shift(&mut mine, skew);
         let sent = mine.len();
-        let resp = self.authed(r, json!({ "op": "sync", "store": id, "since": cur.pulled, "changes": mine }))?;
+        // un set creato dopo l'abbinamento è invece una novità, anche se il suo cursore è vuoto
+        let first = r.last_sync.is_none();
+        let resp = self.authed(r, json!({ "op": "sync", "store": id, "since": cur.pulled, "changes": mine, "first": first }))?;
         let mut theirs: Vec<Change> = serde_json::from_value(resp["changes"].clone()).map_err(|e| e.to_string())?;
         let received = theirs.len();
         engine::shift(&mut theirs, -skew);
@@ -784,6 +881,9 @@ impl Service {
         let _ = engine::prune_tombstones(&conn, 90);
         if rep.applied + rep.deleted > 0 {
             self.stores.changed(id);
+        }
+        if !first && !rep.touched.is_empty() {
+            self.stores.arrived(id, &rep.touched);
         }
         let tasks = conn.query_row("SELECT COUNT(*) FROM tasks", [], |r| r.get(0)).unwrap_or(0);
         Ok(StoreSummary { id: id.into(), name: name.into(), sent, received, applied: rep.applied, deleted: rep.deleted, tasks })
@@ -861,6 +961,12 @@ impl Service {
     }
 }
 
+/// È il primo scambio con questo dispositivo? I telefoni con una versione precedente non lo dicono: allora vale
+/// il cursore vuoto.
+fn first_exchange(req: &Value) -> bool {
+    req["first"].as_bool().unwrap_or_else(|| req["since"].as_str().unwrap_or("").is_empty())
+}
+
 /// Prova gli indirizzi uno dopo l'altro: il primo che risponde vince.
 fn call_any(hosts: &[String], port: u16, fp: &str, req: &Value) -> Result<Value, String> {
     let mut errors: Vec<String> = Vec::new();
@@ -881,12 +987,13 @@ mod tests {
         dir: PathBuf,
         list: Mutex<Vec<StoreInfo>>,
         changed: Mutex<Vec<String>>,
+        news: Mutex<Vec<String>>,
     }
     impl Dir {
         fn new(tag: &str) -> Arc<Dir> {
             let dir = std::env::temp_dir().join(format!("toodly-sync-{tag}-{}", rand_hex(6)));
             std::fs::create_dir_all(&dir).unwrap();
-            Arc::new(Dir { dir, list: Mutex::new(vec![]), changed: Mutex::new(vec![]) })
+            Arc::new(Dir { dir, list: Mutex::new(vec![]), changed: Mutex::new(vec![]), news: Mutex::new(vec![]) })
         }
         fn with_schema(&self, id: &str) {
             self.create(id, id).unwrap();
@@ -913,8 +1020,14 @@ mod tests {
         fn vault_path(&self) -> Option<PathBuf> {
             Some(self.dir.join("vault.db"))
         }
+        fn memos_path(&self) -> Option<PathBuf> {
+            Some(self.dir.join("memos.db"))
+        }
         fn vault_changed(&self, meta_changed: bool) {
             self.changed.lock().unwrap().push(format!("vault:{meta_changed}"));
+        }
+        fn arrived(&self, store: &str, touched: &[Touched]) {
+            self.news.lock().unwrap().extend(touched.iter().map(|t| format!("{store}/{}/{:?}", t.kind, t.what)));
         }
     }
 
@@ -1026,6 +1139,35 @@ mod tests {
         // terza volta: nessun cambiamento nuovo → niente da applicare
         let sum = sph.sync_now(&id).unwrap();
         assert_eq!((sum.stores[0].applied, sum.stores[0].deleted), (0, 0));
+    }
+
+    #[test]
+    fn only_what_arrives_after_the_first_sync_is_news() {
+        let (pc, spc, ph, sph, id) = pair_up();
+        let take = |d: &Dir| std::mem::take(&mut *d.news.lock().unwrap());
+        pc.with_schema("main");
+        ph.with_schema("tel");
+        pc.open("main").unwrap().execute("INSERT INTO tasks(id,title) VALUES('a','vecchio')", []).unwrap();
+        ph.open("tel").unwrap().execute("INSERT INTO tasks(id,title) VALUES('b','vecchio')", []).unwrap();
+        spc.set_vault_sync(true).unwrap();
+        sph.set_vault_sync(true).unwrap();
+        let mut v = vault_of(&pc);
+        add_entry(&mut v, "Banca", "2026-01-01T10:00:00.000Z");
+        sph.sync_now(&id).unwrap();
+        assert!(take(&pc).is_empty() && take(&ph).is_empty(), "il primo scambio porta tutto: non sono novità");
+        // dal telefono al PC, dal PC al telefono, un set nuovo e una password
+        ph.open("main").unwrap().execute("UPDATE tasks SET title='dal telefono' WHERE id='a'", []).unwrap();
+        pc.open("tel").unwrap().execute("INSERT INTO tasks(id,title) VALUES('c','dal PC')", []).unwrap();
+        pc.with_schema("nuovo");
+        pc.open("nuovo").unwrap().execute("INSERT INTO tasks(id,title) VALUES('d','set nuovo')", []).unwrap();
+        add_entry(&mut v, "Posta", &engine::ms_to_iso(engine::now_ms()));
+        sph.sync_now(&id).unwrap();
+        assert_eq!(take(&pc), ["main/task/Changed"]);
+        let mut got = take(&ph);
+        got.sort();
+        assert_eq!(got, ["/vault/New", "nuovo/task/New", "tel/task/New"]);
+        sph.sync_now(&id).unwrap();
+        assert!(take(&pc).is_empty() && take(&ph).is_empty(), "un giro senza modifiche tace");
     }
 
     #[test]
@@ -1242,5 +1384,31 @@ mod tests {
         crate::vault::store::Store::open(&ph.dir.join("vault.db")).unwrap().wipe().unwrap();
         assert_eq!(sph.sync_now(&id).unwrap().vault.unwrap().state, "ok");
         assert_eq!(vault_titles(&ph), ["Sul PC"]);
+    }
+
+    #[test]
+    fn notes_travel_both_ways_and_conflicts_reach_both_devices() {
+        use crate::memos::{Draft, Store as M};
+        let (pc, _spc, ph, sph, id) = pair_up();
+        let draft = |id: &str, text: &str| Draft { id: id.into(), body: text.into(), ..Default::default() };
+        let mpc = M::open(&pc.dir.join("memos.db")).unwrap();
+        let mph = M::open(&ph.dir.join("memos.db")).unwrap();
+        mpc.save(draft("a", "dal pc")).unwrap();
+        mph.save(draft("b", "dal telefono")).unwrap();
+        let sum = sph.sync_now(&id).unwrap().memos.unwrap();
+        assert_eq!((sum.state.as_str(), sum.sent, sum.received), ("ok", 1, 1));
+        assert_eq!((mpc.list(false).unwrap().len(), mph.list(false).unwrap().len()), (2, 2));
+        assert!(ph.news.lock().unwrap().is_empty(), "al primo scambio non è una novità");
+        mpc.save(draft("a", "pc di nuovo")).unwrap();
+        mph.save(draft("a", "telefono di nuovo")).unwrap();
+        let sum = sph.sync_now(&id).unwrap().memos.unwrap();
+        assert_eq!(sum.conflicts, 1);
+        assert!(mpc.get("a").unwrap().unwrap().conflict.is_some());
+        assert_eq!(mph.get("a").unwrap().unwrap().conflict.unwrap().device, "PC");
+        assert!(ph.news.lock().unwrap().iter().any(|n| n.starts_with("/memo/")));
+        mph.resolve("a", true).unwrap();
+        sph.sync_now(&id).unwrap();
+        assert!(mpc.get("a").unwrap().unwrap().conflict.is_none());
+        assert_eq!(mph.get("a").unwrap().unwrap().memo.body, "pc di nuovo");
     }
 }
