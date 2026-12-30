@@ -114,6 +114,8 @@ export const vaultApi = {
 	importCsv: (path: string) => invoke<ImportReport>('vault_import_csv', { path }),
 	backup: (path: string) => invoke<void>('vault_backup', { path }),
 	restore: (path: string, replace: boolean) => invoke<void>('vault_restore', { path, replace }),
+	/** Ripristina il vault contenuto in uno zip di backup. */
+	restoreFromBackup: (path: string, replace: boolean) => invoke<void>('restore_backup_vault', { path, replace }),
 	/** Versioni sostituite da una modifica concorrente arrivata con la sincronizzazione (ultimi 30 giorni). */
 	overwrittenList: () => invoke<VaultOverwritten[]>('vault_overwritten_list'),
 	overwrittenRestore: (seq: number) => invoke<VaultItem>('vault_overwritten_restore', { seq }),

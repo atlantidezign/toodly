@@ -2,7 +2,7 @@
 	import { untrack } from 'svelte';
 	import { Switch } from 'bits-ui';
 	import { disable, enable, isEnabled } from '@tauri-apps/plugin-autostart';
-	import { Sun, Moon, Monitor, Power, Database, Info, Eraser } from '@lucide/svelte';
+	import { Sun, Moon, Monitor, Power, Database, Archive, Info, Eraser } from '@lucide/svelte';
 	import Modal from './Modal.svelte';
 	import { ui, nav, go, showToast, askConfirm } from '../nav.svelte';
 	import { resetAllData } from '../backup';
@@ -13,6 +13,7 @@
 	import { t as tt, i18n, setLang, type Lang } from '../i18n.svelte';
 	import Select from './Select.svelte';
 	import SyncSettings from './SyncSettings.svelte';
+	import UpdateSettings from './UpdateSettings.svelte';
 	import { isMobile } from '../platform';
 	import { ECONOMY_VIEWS } from '../economy.svelte';
 	import { uiprefs, setShowBadge, setShowNews, setPromptDone, setDensity, setTextScale, setShowNumbers, setShowEconomy, setShowVault, setVaultIdle, setVaultClip, setEconomyIn, setRemindersEnabled, setAllDayTime } from '../uiprefs.svelte';
@@ -69,7 +70,7 @@
 		open = false;
 		askConfirm({
 			title: tt('Cancella tutti i dati'),
-			message: tt('Sei sicuro di voler cancellare completamente tutti i dati? Verranno eliminati per sempre tutti i set di dati con i loro task, liste, gruppi, note e allegati, oltre alle preferenze locali. Le Note e il vault password restano: hanno i loro tasti qui sotto. L\'operazione non si può annullare: se vuoi conservare qualcosa, esporta prima un backup da «Dati».'),
+			message: tt('Sei sicuro di voler cancellare completamente tutti i dati? Verranno eliminati per sempre tutti i set di dati con i loro task, liste, gruppi, note e allegati, oltre alle preferenze locali. Le Note e il vault password restano: hanno i loro tasti qui sotto. L\'operazione non si può annullare: se vuoi conservare qualcosa, fai prima un backup.'),
 			label: tt('Cancella tutto'),
 			danger: true,
 			run: async () => {
@@ -118,7 +119,7 @@
 		confirmTwice(
 			{
 				title: tt('Cancella le note'),
-				message: tt('Tutte le note di questo dispositivo, cestino compreso, verranno eliminate per sempre. Se vuoi conservarle, esporta prima un backup da «Dati». Con la sincronizzazione attiva, quelle presenti sull\'altro dispositivo torneranno qui: per eliminarle ovunque spegni la sincronizzazione sul PC, cancellale su entrambi e poi riaccendila.')
+				message: tt('Tutte le note di questo dispositivo, cestino compreso, verranno eliminate per sempre. Se vuoi conservarle, fai prima un backup. Con la sincronizzazione attiva, quelle presenti sull\'altro dispositivo torneranno qui: per eliminarle ovunque spegni la sincronizzazione sul PC, cancellale su entrambi e poi riaccendila.')
 			},
 			tt('Stai per cancellare tutte le note. Non si può annullare. Sei proprio sicuro?'),
 			tt('Cancella le note'),
@@ -132,7 +133,7 @@
 		confirmTwice(
 			{
 				title: tt('Cancella il vault'),
-				message: tt('Il vault password di questo dispositivo verrà eliminato per sempre, con tutte le voci, la master password e la chiave di recupero. Se vuoi conservarlo, fai prima una copia o un export dal vault. Con la sincronizzazione del vault attiva, quello presente sull\'altro dispositivo tornerà qui: per eliminarlo ovunque spegni la sincronizzazione sul PC, cancellalo su entrambi e poi riaccendila.')
+				message: tt('Il vault password di questo dispositivo verrà eliminato per sempre, con tutte le voci, la master password e la chiave di recupero. Se vuoi conservarlo, fai prima un backup delle password o una copia dal vault. Con la sincronizzazione del vault attiva, quello presente sull\'altro dispositivo tornerà qui: per eliminarlo ovunque spegni la sincronizzazione sul PC, cancellalo su entrambi e poi riaccendila.')
 			},
 			tt('Stai per cancellare tutte le password. Non si può annullare. Sei proprio sicuro?'),
 			tt('Cancella il vault'),
@@ -335,6 +336,23 @@
 						</div>
 					{/if}
 				</section>
+
+				<section class="space-y-3">
+					<h4 class="mb-2.5 border-b border-border pb-1 text-[11.5px] font-semibold tracking-wider text-accent uppercase">{tt('Prompt')}</h4>
+					<div class="flex items-center gap-3">
+						<div class="flex-1">
+							<div class="font-medium">{tt('Includi le sotto-attività completate')}</div>
+							<div class="text-[12px] text-muted">{tt('In «Crea prompt» di default ci sono solo le sotto-attività da fare. Se attivo ci sono tutte, con una casella Markdown: [ ] da fare, [x] fatta.')}</div>
+						</div>
+						<Switch.Root
+							checked={uiprefs.promptDone}
+							onCheckedChange={setPromptDone}
+							class="relative h-6 w-10 shrink-0 rounded-full bg-hover transition-colors data-[state=checked]:bg-accent disabled:opacity-40"
+						>
+							<Switch.Thumb class="block size-5 translate-x-0.5 rounded-full bg-white shadow transition-transform data-[state=checked]:translate-x-[18px]" />
+						</Switch.Root>
+					</div>
+				</section>
 			</div>
 
 			<!-- colonna destra: sistema, scorciatoie, dati -->
@@ -385,27 +403,19 @@
 {/if}
 
 				<section class="space-y-3">
-					<h4 class="mb-2.5 border-b border-border pb-1 text-[11.5px] font-semibold tracking-wider text-accent uppercase">{tt('Prompt')}</h4>
-					<div class="flex items-center gap-3">
-						<div class="flex-1">
-							<div class="font-medium">{tt('Includi le sotto-attività completate')}</div>
-							<div class="text-[12px] text-muted">{tt('In «Crea prompt» di default ci sono solo le sotto-attività da fare. Se attivo ci sono tutte, con una casella Markdown: [ ] da fare, [x] fatta.')}</div>
-						</div>
-						<Switch.Root
-							checked={uiprefs.promptDone}
-							onCheckedChange={setPromptDone}
-							class="relative h-6 w-10 shrink-0 rounded-full bg-hover transition-colors data-[state=checked]:bg-accent disabled:opacity-40"
-						>
-							<Switch.Thumb class="block size-5 translate-x-0.5 rounded-full bg-white shadow transition-transform data-[state=checked]:translate-x-[18px]" />
-						</Switch.Root>
-					</div>
-				</section>
-
-				<section class="space-y-3">
 					<h4 class="mb-2.5 border-b border-border pb-1 text-[11.5px] font-semibold tracking-wider text-accent uppercase">{tt('Dati')}</h4>
+					{#if !isMobile}
 					<div class="flex items-center gap-3">
 						<div class="flex-1">
-							<div class="font-medium">{tt('Set di dati e backup')}</div>
+							<div class="font-medium">{tt('Backup e ripristino')}</div>
+							<div class="text-[12px] text-muted">{tt('Todo, password, note e dati dell\'app, anche in automatico.')}</div>
+						</div>
+						<button class="btn" onclick={() => { open = false; ui.backupOpen = true; }}><Archive size={14} />{tt('Gestisci…')}</button>
+					</div>
+					{/if}
+					<div class="flex items-center gap-3">
+						<div class="flex-1">
+							<div class="font-medium">{tt('Set di dati')}</div>
 							<div class="text-[12px] text-muted">{tt('Set di dati, esportazione e importazione (zip).')}</div>
 						</div>
 						<button class="btn" onclick={() => { open = false; ui.dataOpen = true; }}><Database size={14} />{tt('Gestisci…')}</button>
@@ -439,6 +449,7 @@
 					<h4 class="mb-0.5 w-full border-b border-border pb-1 text-[11.5px] font-semibold tracking-wider text-accent uppercase">{tt('Applicazione')}</h4>
 					<button class="btn" onclick={() => { open = false; ui.aboutOpen = true; }}><Info size={14} />{tt('Informazioni')}</button>
 					{#if !isMobile}
+					<UpdateSettings />
 					<button class="btn text-p3" onclick={() => quitApp()}><Power size={14} />{tt('Esci da toodly')}</button>
 					<p class="text-[12px] text-muted">{tt("Alla chiusura dell'ultima finestra toodly chiede se uscire o restare nel tray.")}</p>
 					{/if}

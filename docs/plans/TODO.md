@@ -5,6 +5,7 @@ The only planning file. Anything lasting about shipped work lives in the permane
 ## 0. Try everything on real devices (the author does this)
 - **Phone**: camera scan of the pairing QR, back button, keyboard resizing, bottom bar vs system buttons (fixed natively, re-check), safe areas, Android 8–9 WebView, dark theme; the vault on the phone (secure screen, 30 s background lock, TOTP camera); two phones with one PC; the vault overwritten-version list; the clock moved back. Windows firewall prompt the first time the PC listens. (Wi-Fi sync with the PC works on the author's phone.)
 - **1.6.0, PC and phone**: Notes, news from sync, *Delete notes* / *Delete vault*; on Windows, a reminder with toodly only in the tray (tried on Linux). Steps in [MANUAL_TESTS](../MANUAL_TESTS.md).
+- **Updating from the app on Windows**: from 1.6.1 to the next release (steps in [MANUAL_TESTS](../MANUAL_TESTS.md)).
 - **iOS** has never been built (needs a Mac; same code, expect small fixes — BUILDING.md).
 
 Bugs found here come before new features.
@@ -18,18 +19,19 @@ Bugs found here come before new features.
 - An APK job in `.github/workflows/release.yml` (needs the signing keystore as repository secrets).
 - Add `npm run check` to the same workflow (`npm test` already runs there). Fix its one error first: `process` in `vite.config.ts` needs `@types/node`.
 - Re-enable the `v*` tag trigger, switched off for now in the workflow.
+- Sign the builds in the workflow and publish `latest.json` ([UPDATES](../UPDATES.md)), so that CI releases can be installed from the app.
 
 ## 3. Vault (in order)
 1. **Password check, what is left**: flag passwords not changed for a long time (reused, weak and predictable ones shipped).
 2. **Common-password check** on the master password (embedded list of the most common ones; a warning like the length check) and **passphrase generator** (embedded IT and EN word lists).
-3. **Vault copy inside the zip backup** (optional, still encrypted). Restoring into an existing vault needs merge rules: reuse the sync rules.
-4. **iOS counterparts** of the secure screen and backup exclusion (with the first iOS build).
-5. **Biometric unlock on Android**: a hardware-backed Keystore key usable only after fingerprint/face wraps a **device-local** copy of the unlock secret; needs Kotlin and a small plugin so the secret never passes through the WebView. Rules for any quick unlock: device-local only, never synced or in a backup, tied to `meta_version` so it is invalidated when the password changes or the key rotates, can be switched off and wiped in Settings, the master password always remains possible. Do after the real-phone tests.
-6. **Key rotation** (new vault key, re-encrypt every row, `meta_version`++; other devices must unlock again), with the `kdf`-parameter upgrade path and a change of Argon2 parameters.
+3. **iOS counterparts** of the secure screen and backup exclusion (with the first iOS build).
+4. **Biometric unlock on Android**: a hardware-backed Keystore key usable only after fingerprint/face wraps a **device-local** copy of the unlock secret; needs Kotlin and a small plugin so the secret never passes through the WebView. Rules for any quick unlock: device-local only, never synced or in a backup, tied to `meta_version` so it is invalidated when the password changes or the key rotates, can be switched off and wiped in Settings, the master password always remains possible. Do after the real-phone tests.
+5. **Key rotation** (new vault key, re-encrypt every row, `meta_version`++; other devices must unlock again), with the `kdf`-parameter upgrade path and a change of Argon2 parameters.
 
 ## Later (noted, not now)
 - **Not for now, cost/benefit (2026-12-24):** bringing two choices made for Notes to the rest of the app. (1) The Tiptap editor for task descriptions: it would rewrite existing Markdown on edit (escaped `_`, HTML shown as text, images and footnotes lost with a basic setup) and need the toolbar, templates, shortcuts and checkboxes rebuilt. (2) Asking the user which version to keep on a sync conflict: tasks and vault stay as they are.
-- Zip import/export from the phone (file picker / share sheet; the dialog plugin's save dialog on mobile is unverified).
+- Zip import/export from the phone (file picker / share sheet; the dialog plugin's save dialog on mobile is unverified). *Settings → Data → Backup and restore* is hidden on the phone until then.
+- Restoring the vault from a zip **merging** it with the existing one (today it replaces it): reuse the sync rules.
 - Notes: file attachments (pictures are already inside the note).
 - Could be improved (2026-12-24): *Delete notes* and *Delete vault* act on this device only, like the other delete actions, so with sync on the other device brings the data back. The confirmation and the user guide explain how to delete everywhere. Revisit only if it proves awkward, and then for every section, not just one.
 - Attachments sync on demand (by id + size/hash; a remote delete of a task must still clean the PC's attachment files). The phone does not receive them today.

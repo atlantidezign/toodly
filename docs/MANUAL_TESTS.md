@@ -13,7 +13,11 @@ Known limitations are in [DEVELOPER.md §12](DEVELOPER.md), open work in [plans/
 ## Data and windows
 - [x] Migration of an existing data set (new columns: `tags`, `recur_until`, `milestone`, `remind_min`, `start_date`, `in_gantt`, `group_id`).
 - [x] Two windows opening the same database at once (`busy_timeout`, concurrent `ALTER`s).
-- [x] Backup (*Data*): automatic backup folder, *Run now*, pruning of old `toodly-auto-*.zip`; restore; `.ics` export opened in a calendar.
+- [x] Automatic backup folder, *Run now*, pruning of old `toodly-auto-*.zip`; restore; `.ics` export opened in a calendar.
+- [ ] *Settings → Data → Backup and restore*: untick a part, restart, it is still unticked. *Run now* on each part gives a zip with only that part; *Back up the selected items now* and the automatic *Run now* give the ticked ones.
+- [ ] Restore the passwords from a zip: with no vault; with a locked vault (asks to unlock first); with an unlocked one (confirmation, then the backup's master password).
+- [ ] Set frequency, folder and copies, back up *App data*, change them, *Overwrite* from that zip: they come back. With the folder renamed, the current one stays and the *Backup* window warns.
+- [ ] Import a notes-only zip with *Overwrite*: the data sets stay. *Data* no longer shows the automatic backup.
 
 ## Editing
 - [ ] Add bar with groups: type a title + Enter → group window (↑↓ choose, Enter creates, Esc cancels); description and priority are applied; without groups the task is created at once; from a group's own add field or a Kanban column no window; opens the panel in Graph/Orbit/Metro, not in the List.
@@ -99,7 +103,7 @@ Security, import, export, backup:
 - [ ] Import CSV from Bitwarden, Chrome, Firefox and KeePassXC exports: entries, folders (`Root/` stripped), TOTP and notes arrive; importing the same file twice adds nothing. Delete the CSV afterwards.
 - [ ] Export CSV: needs the master password (wrong one is rejected); the file re-imports into a new vault with the same data.
 - [ ] Backup → file; Restore on the same vault (replaces and locks; unlock with the backup's password). With no vault present (delete `vault.db`) restore recreates it.
-- [ ] *Export all…* (data sets zip) does **not** contain the vault; *Delete all data* leaves the vault in place.
+- [ ] *Export all…* (Data window) does **not** contain the vault; *Delete all data* leaves the vault in place.
 - [ ] Settings → *Delete notes* and *Delete vault*: two confirmations each, *Cancel* in either deletes nothing; afterwards the list is empty / the vault asks to be created again; with sync on, the other device's copy comes back (expected).
 
 ## Mobile layout (try first in a desktop browser with `?mobile=1`, then on the phone)
@@ -162,3 +166,8 @@ Security, import, export, backup:
 - [ ] PC: `Ctrl+Alt+N` and tray *New Note* with the window hidden. Turn into task; copy; export `.md` and PNG.
 - [ ] Backup: export, delete a note, import *Append* → it is back. *Overwrite* restores the notes of the zip.
 
+## Updates
+- [ ] *Settings → Application → Check* with no newer release → "up to date"; with the network off → the connection message. The phone does not show it.
+- [ ] With a newer signed release published: **Install and restart** shows the progress at the bottom right, toodly reopens on the new version with the same windows and data.
+- [ ] Same with a note open and just edited: the last words are there afterwards.
+- [ ] A copy installed from the MSI updates the MSI (one entry in the installed apps, not two).

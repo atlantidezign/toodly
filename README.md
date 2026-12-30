@@ -9,7 +9,7 @@
 
 <p align="center">
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue.svg"></a>
-  <img alt="Version" src="https://img.shields.io/badge/version-1.6.0-6b3fa0.svg">
+  <img alt="Version" src="https://img.shields.io/badge/version-1.6.1-6b3fa0.svg">
   <img alt="Tauri v2" src="https://img.shields.io/badge/Tauri-v2-24C8DB.svg?logo=tauri&logoColor=white">
   <img alt="Svelte 5" src="https://img.shields.io/badge/Svelte-5-FF3E00.svg?logo=svelte&logoColor=white">
   <img alt="Platforms" src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg">
@@ -102,11 +102,13 @@ The same app builds for **Android** with a touch layout (List, Kanban, Calendar)
 </tr>
 </table>
 
-> **Status:** early release (1.6.0). toodly is young and has been tested mainly on Windows; bug reports and feedback are very welcome.
+> **Status:** early release (1.6.1). toodly is young and has been tested mainly on Windows; bug reports and feedback are very welcome.
 
 ## Download
 
 Installers for Windows, macOS and Linux are published on the [Releases](https://github.com/atlantidezign/toodly/releases) page. They are not code-signed yet, so Windows SmartScreen and macOS Gatekeeper may show a warning on first launch.
+
+On the PC, toodly can check for a new version and install it from **Settings → Application** (signed updates, only when you ask: [docs/UPDATES.md](docs/UPDATES.md)).
 
 You can also build them yourself, see [Building](#building).
 
@@ -120,7 +122,7 @@ You can also build them yourself, see [Building](#building).
 - **Rich task details**: Markdown description, multiple notes, file attachments.
 - **Multi-window**: every window opens its own **data set**; position, size, sidebar width and view of each window are saved and restored on restart (multi-monitor aware).
 - **System tray**, global **Quick Add** shortcut (`Ctrl+Shift+Space`, `Cmd+Shift+Space` on macOS), optional autostart.
-- **Backup**: export and import everything as a single versioned `.zip`.
+- **Backup**: to-do data, passwords (encrypted), notes and app data in a single versioned `.zip`, one by one or together, also automatically.
 - **Localized UI**: Italian (default) and English, switchable in Settings.
 - **Notes**: text, pictures and drawings, synced between PC and phone.
 - **Password vault**: an encrypted password manager with two-factor codes, folders, generator and CSV import (optional, off by default).
@@ -139,6 +141,7 @@ The complete feature reference is in [docs/FEATURES.md](docs/FEATURES.md).
 | [Changelog](CHANGELOG.md) | Everyone | What changed in each version (also used as GitHub release notes) |
 | [Developer guide](docs/DEVELOPER.md) | Developers | Architecture, data model, frontend/backend contract, persistence files, conventions |
 | [Building](docs/BUILDING.md) | Developers | Build, installers per OS, Android APK, CI, releasing |
+| [Updates](docs/UPDATES.md) | Developers | Updating from the app: signing key and how to publish a release |
 | [Roadmap](docs/ROADMAP.md) | Developers | The general direction of the project |
 | [Open work](docs/plans/TODO.md) | Developers | The prioritised list of what is left to build and to try on devices, and ideas for later |
 | [Manual tests](docs/MANUAL_TESTS.md) | Developers | Checklist of things to try by hand before a release |

@@ -58,7 +58,7 @@ export interface ConfirmReq {
 	run: () => void | Promise<void>;
 }
 
-export const ui = $state<{ confirm: ConfirmReq | null; selectedTaskId: string | null; settingsOpen: boolean; settingsSection: 'sync' | null; bulkOpen: boolean; filterEditor: string | null | 'new'; listEditor: string | null | 'new'; groupEditor: string | null; importPlan: Backup | null; pickDataset: boolean; dataOpen: boolean; datasetId: string | null; closeAsk: boolean; newsOpen: boolean; aboutOpen: boolean; searchOpen: boolean; statsOpen: boolean; tourOpen: boolean; shortcutsOpen: boolean; templatesOpen: boolean }>({
+export const ui = $state<{ confirm: ConfirmReq | null; selectedTaskId: string | null; settingsOpen: boolean; settingsSection: 'sync' | null; bulkOpen: boolean; filterEditor: string | null | 'new'; listEditor: string | null | 'new'; groupEditor: string | null; importPlan: Backup | null; pickDataset: boolean; dataOpen: boolean; backupOpen: boolean; datasetId: string | null; closeAsk: boolean; newsOpen: boolean; aboutOpen: boolean; searchOpen: boolean; statsOpen: boolean; tourOpen: boolean; shortcutsOpen: boolean; templatesOpen: boolean }>({
 	confirm: null,
 	selectedTaskId: null,
 	settingsOpen: false,
@@ -70,6 +70,7 @@ export const ui = $state<{ confirm: ConfirmReq | null; selectedTaskId: string | 
 	importPlan: null,
 	pickDataset: false,
 	dataOpen: false,
+	backupOpen: false,
 	datasetId: null,
 	closeAsk: false,
 	newsOpen: false,

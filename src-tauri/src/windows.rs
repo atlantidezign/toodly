@@ -729,10 +729,19 @@ pub async fn close_choice(app: AppHandle, window: WebviewWindow, quit_app: bool)
     }
 }
 
-pub fn quit(app: &AppHandle) {
-    let st = app.state::<AppState>();
-    st.quitting.store(true, Ordering::SeqCst);
+/// Congela il layout salvato prima di chiudere l'app: la distruzione delle finestre non lo modifica.
+pub fn prepare_exit(app: &AppHandle) {
+    app.state::<AppState>().quitting.store(true, Ordering::SeqCst);
     save_now(app);
+}
+
+/// L'uscita non è avvenuta (aggiornamento non riuscito): si torna a seguire le finestre.
+pub fn cancel_exit(app: &AppHandle) {
+    app.state::<AppState>().quitting.store(false, Ordering::SeqCst);
+}
+
+pub fn quit(app: &AppHandle) {
+    prepare_exit(app);
     let handle = app.clone();
     crate::memos::commands::save_then(app, move || handle.exit(0));
 }

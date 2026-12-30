@@ -3,6 +3,7 @@ mod backup;
 mod memos;
 mod prefs;
 mod sync;
+mod update;
 mod vault;
 mod windows;
 
@@ -211,6 +212,8 @@ pub fn run() {
                     })
                     .build(),
             )
+            // aggiornamenti firmati: non contatta nulla finché l'utente non lo chiede (src/update.rs)
+            .plugin(tauri_plugin_updater::Builder::new().build())
             .manage(TrayItems(Mutex::new(None)));
     }
 
@@ -251,10 +254,14 @@ pub fn run() {
             windows::assign_dataset,
             windows::replace_layout,
             backup::export_zip,
+            backup::restore_backup_vault,
+            backup::folder_exists,
             backup::prune_backups,
             backup::read_backup,
             backup::extract_attachments,
             set_language,
+            update::update_check,
+            update::update_install,
             get_vault_visible,
             set_vault_visible,
             prefs::get_local_pref,

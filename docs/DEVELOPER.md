@@ -77,6 +77,7 @@ src-tauri/
   src/main.rs                entry point
   src/lib.rs                 plugins, tray, global shortcut, window events, lifecycle
   src/windows.rs             window state, data-set registry, Quick Add, exit logic
+  src/update.rs              update check and signed install (docs/UPDATES.md)
   src/backup.rs              zip export/import
   src/attachments.rs         attachment copy/open/delete, external links, text file save
   capabilities/default.json  permissions granted to all windows
@@ -152,7 +153,7 @@ Native HTML5 drag & drop is disabled (`disable_drag_drop_handler`); `dnd.svelte.
 
 ### Local preferences
 
-Stored in `localStorage` with the `toodly.` prefix (theme, language, task numbering, reminders, default reminder time, tour done, collapsed detail sections, collapsed groups, legacy sidebar width). They are included in the backup manifest (`prefs`) and cleared by "Delete all data".
+Stored in `localStorage` with the `toodly.` prefix (backup selection, theme, language, task numbering, reminders, default reminder time, tour done, collapsed detail sections, collapsed groups, legacy sidebar width). They are included in the backup manifest (`prefs`) and cleared by "Delete all data".
 
 ## 5. Backend (Rust)
 
@@ -189,10 +190,13 @@ A window gets a set when: it has a candidate (saved or requested) that exists an
 | Module | Commands |
 |---|---|
 | `windows.rs` | `open_window`, `report_route`, `window_ready`, `hide_quick`, `quit_app`, `close_choice`, `list_windows`, `list_datasets`, `create_dataset`, `rename_dataset`, `remove_dataset`, `window_dataset`, `assign_dataset`, `replace_layout`, `window_sidebar`, `set_sidebar_width` |
-| `backup.rs` | `export_zip`, `read_backup`, `extract_attachments` |
+| `backup.rs` | `export_zip`, `read_backup`, `extract_attachments`, `restore_backup_vault`, `folder_exists` |
 | `attachments.rs` | `add_attachment`, `delete_attachment_file`, `delete_task_attachments`, `open_attachment`, `open_external`, `save_text_file` |
 | `lib.rs` | `set_language` |
+| `update.rs` | `update_check`, `update_install` |
 | `vault/commands.rs` | `vault_status`, `vault_configure`, `vault_touch`, `vault_create`, `vault_unlock`, `vault_unlock_recovery`, `vault_lock`, `vault_change_password`, `vault_set_recovery`, `vault_list`, `vault_get`, `vault_save`, `vault_delete`, `vault_totp`, `vault_copy`, `vault_generate`, `vault_parse_otpauth`, `vault_open_url`, `vault_export_csv`, `vault_import_csv`, `vault_backup`, `vault_restore` |
+
+`update.rs` asks the GitHub API for the latest release only on request; `update_install` uses `tauri-plugin-updater`, emits `update-progress` to every window, saves the open note, freezes `windows.json` (`prepare_exit`) and restarts. Frontend: `updates.svelte.ts`, `UpdateSettings.svelte`, `UpdateBanner.svelte`. Keys and releases: [UPDATES.md](UPDATES.md).
 
 Window-creating commands are `async` and handlers go through `spawn_new_window` (a separate thread): creating windows from a synchronous command or the main thread can deadlock on Windows.
 
@@ -206,7 +210,7 @@ Window-creating commands are `async` and handlers go through `spawn_new_window` 
 - **Search**: `SearchDialog.svelte`, opened with `ui.searchOpen`.
 - **Reminders** (`reminders.svelte.ts`): a 20 s tick per non-quick window; dedupe through `toodly-internal.reminded` (not backed up). Uses `@tauri-apps/plugin-notification` (`tauri-plugin-notification` in `Cargo.toml`, registered in `lib.rs`, permission `notification:default`). After pulling these changes run `npm install` and rebuild the Rust side. Only the data set open in a window is checked.
 - **Migrations** (`schema.ts`): `addColumn()` is idempotent and `PRAGMA busy_timeout = 5000` is set, so concurrent windows can migrate the same file.
-- `toodly-internal.*` localStorage keys are runtime state and are not part of backups.
+- `toodly-internal.*` localStorage keys are runtime state and are not part of backups (except the automatic backup frequency, folder and copies, see §6).
 
 ### Tags, recurrence, milestones (schema additions)
 
@@ -228,12 +232,20 @@ GraphView: `graph.ts` is pure (no Svelte, store or DOM) and unit-tested (`tests/
 A single `.zip`:
 
 ```
-manifest.json                         { app, formatVersion, exportedAt, workspaces, datasets, windows, prefs }
+manifest.json                         { app, formatVersion, exportedAt, parts, workspaces, datasets, windows, prefs, autoBackup?, autostart? }
+memos.json                            notes, if included
+vault.db                              copy of the encrypted vault (VACUUM INTO), if included
 workspaces/<setId>.json               dump of all tables of the set
 attachments/<setId>/<attachmentId>/<name>
 ```
 
-`formatVersion` is **2** when the zip has `memos.json` (the notes), otherwise **1**, so that older versions refuse a file whose notes they would drop. Import reads the manifest first and rejects files that are not from toodly, have no version, or are newer than supported (`UNSUPPORTED_VERSION:<n>`). A future format change should bump the version and add a dedicated reader (`read_backup` in `backup.rs`, `pickAndReadBackup` in `backup.ts`). Import modes: **append** (new sets, names disambiguated with " (2)", " (3)"…, ids regenerated where needed) and **overwrite** (wipe everything, restore sets, layout and prefs through `replace_layout`).
+A backup is made of **parts** (`backupparts.ts`: `todo`, `vault`, `notes`, `app`); any of them can be missing. `formatVersionFor` picks the lowest version that loses nothing: **1** data sets only; **2** also `memos.json`; **3** when there is `vault.db` or no data sets, because an older version would accept such a file and "overwrite" would delete everything with nothing to restore. Import reads the manifest first and rejects files that are not from toodly, have no version, or are newer than supported (`UNSUPPORTED_VERSION:<n>`). A future format change should bump the version and add a dedicated reader (`read_backup` in `backup.rs`, `pickAndReadBackup` in `backup.ts`). Import modes: **append** (new sets, names disambiguated with " (2)", " (3)"…, ids regenerated where needed) and **overwrite** (wipe everything, restore sets, layout and prefs through `replace_layout`). With no data sets in the file, overwrite only replaces what is there (notes, layout, prefs) and deletes no set. The vault is restored by its own action, `restore_backup_vault`, with the rules of `vault_restore` (validated file; replacing needs the current vault unlocked). The vault copy is staged in the app data folder and removed right after.
+
+`autoBackup` (`{ mode, dir, keep }`, with the `app` part) is restored by overwrite; a `dir` that does not exist (`folder_exists`) is not applied and is kept in `toodly-internal.autoBackupMissingDir` for the warning in the Backup window.
+
+`autostart` is read from and applied to the OS registration. Preferences with a file copy that wins at startup (`sync-every`, `vault-view`, `vault_visible.txt`) are rewritten by `restorePrefs`. **A new setting kept outside `localStorage` `toodly.*` must be added to the manifest and to `restorePrefs`.** Left out on purpose: `sync.json` (device name, keys, pairings, server and vault switches) and the runtime `toodly-internal.*` keys.
+
+The selection (`toodly.backupOff`, the parts left out) is a preference and is used by *Back up the selected items now* and by the automatic backup. *Export all…* in the Data window is fixed to `todo`, `notes`, `app`.
 
 ## 7. Conventions
 
@@ -247,7 +259,7 @@ attachments/<setId>/<attachmentId>/<name>
 ### Templates, backups, previews, .ics
 
 - `templates.svelte.ts`: templates in `localStorage` (`toodly.templates`), nodes keep date offsets from the root task; `useTemplate` creates tasks inside `store.batch` (one undo step).
-- `autobackup.svelte.ts`: scheduler (20 s after start, then every 30 min) using `autoBackupTo()` in `backup.ts` and the Rust command `prune_backups(dir, keep)` (deletes the oldest `toodly-auto-*.zip`). State in `toodly-internal.autoBackup*`; cross-window lock key `toodly-internal.autoBackupLock`.
+- `autobackup.svelte.ts`: scheduler (20 s after start, then every 30 min) using `autoBackupTo()` in `backup.ts` with the parts of `backupSelection()` and the Rust command `prune_backups(dir, keep)` (deletes the oldest `toodly-auto-*.zip`). State in `toodly-internal.autoBackup*`; cross-window lock key `toodly-internal.autoBackupLock`.
 - `read_attachment` (Rust, `attachments.rs`) returns the bytes of an attachment (inside the attachments root, max 8 MB) as `tauri::ipc::Response`; `AttachmentPreview.svelte` builds a Blob URL.
 - `ics.ts` is pure (no Tauri) and unit-tested; `exportics.ts` handles the save dialog.
 - Tests live in `tests/` and mock `src/lib/i18n.svelte` with `vi.mock`; `vitest.config.ts` is separate from `vite.config.ts` so no SvelteKit plugin is needed.
@@ -305,7 +317,7 @@ Rules to keep when changing it:
 **Goals.** A dedicated area of toodly for logins (group, title, username, password, URL, notes, TOTP, icon, dates, expiry), opened with a master password, everything sensitive encrypted at rest, the same data on PC and phone through the LAN sync **without the sync engine ever needing the master password**. Non-goals: an Android autofill service or browser extension (copy/paste only), passkeys, sharing between users, cloud sync, favicon download (it would leak which sites you use), attachments in entries.
 *Honest note:* a home-made password manager is higher-stakes than a to-do list. Only audited RustCrypto primitives are used (no home-made cryptography), but the design has **not been reviewed by anyone**; keep the CSV export so you can always leave, and do not move critical accounts into it until you trust it.
 
-**Not a data set.** The vault is a separate store: its own file `vault.db`, opened **only by Rust** (`rusqlite`, not `tauri-plugin-sql`), never listed among the data sets, not in the backup zip, with its own lock state and master password. One vault per installation (the format carries a `vault_id`, so several would need no format change). It is a separate area (`scope=vault`), not a view mode.
+**Not a data set.** The vault is a separate store: its own file `vault.db`, opened **only by Rust** (`rusqlite`, not `tauri-plugin-sql`), never listed among the data sets, in a backup zip only as its encrypted file, with its own lock state and master password. One vault per installation (the format carries a `vault_id`, so several would need no format change). It is a separate area (`scope=vault`), not a view mode.
 
 **Data model.** `vault_meta` (one row: `vault_id`, `format`, `kdf` JSON `{alg:"argon2id", m_kib, t, p, salt}`, `wrapped_key` + nonce, optional recovery wrap, `meta_version`, `updated_at`; the `dev` column is a legacy always-0 flag) and `vault_items` (`id`, `created_at`, `updated_at`, `deleted`, `fmt`, `nonce` 24 bytes, `ct`). Plaintext in the file: ids, timestamps, the deleted flag, sizes, KDF parameters; everything else is in the encrypted JSON payload — `kind` (`entry` / `group`), group parent, title, username, password, URL, notes (plain text, never rendered as markdown/HTML), `totp {secret_b32, algo, digits, period, issuer}`, `icon {name, color}`, expiry, `favorite`, and `history` (last N previous passwords with dates, managed only by the vault). Group names are encrypted too. Deleting sets `deleted = 1`, empties `ct` and bumps `updated_at`: that row is the tombstone and syncs like any other (no triggers on these tables).
 
@@ -369,7 +381,7 @@ Internal name **memos** (the table `notes` already holds task comments). Global,
 - **Kanban by tag**: tags show on the cards, but there is no column-per-tag grouping.
 - **English translations**: every key exists, but they have not been reviewed by a native speaker.
 - **Reminders** are checked only for data sets open in a window (also the one hidden in the tray), and only while toodly is running.
-- **Automatic backup** runs only while the app is running; its settings are per computer (they are not part of the backups).
+- **Automatic backup** runs only while the app is running; its settings are per computer (a backup carries them only with *App data*).
 - Creating a dependency by dragging in the Gantt cannot be undone with `Ctrl+Z`.
 - *Last day of the month* recurrence: the first occurrence is the due date you set; from the next one on it is the end of the month.
 - **Automated tests**: on the TypeScript side they cover pure logic only (dates, quick-add, tags, views/filters, `.ics`, Graph layout…), with none for the data-set database, migrations, import/export, the store or the components; the Rust tests cover the vault and the sync.

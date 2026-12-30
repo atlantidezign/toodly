@@ -125,7 +125,7 @@
 
 		<section class="space-y-2">
 			<h4 class="text-[11.5px] font-semibold tracking-wider text-accent uppercase">{t('Copia di sicurezza del vault')}</h4>
-			<p class="text-[12px] text-muted">{t('Un file cifrato con la stessa password master: puoi conservarlo dove vuoi, senza rischi. Il backup dei dati di toodly non include il vault.')}</p>
+			<p class="text-[12px] text-muted">{t('Un file cifrato con la stessa password master: puoi conservarlo dove vuoi, senza rischi. Per averlo insieme agli altri dati, anche in automatico: Impostazioni → Dati → Backup e ripristino.')}</p>
 			<div class="flex flex-wrap gap-2">
 				<button class="btn" disabled={busy} onclick={doBackup}><DatabaseBackup size={14} />{t('Salva una copia…')}</button>
 				<button class="btn" disabled={busy} onclick={doRestore}><ArchiveRestore size={14} />{t('Ripristina da una copia…')}</button>

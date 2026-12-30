@@ -6,6 +6,7 @@
 	import { vaultApi } from '../lib/vault';
 	import { getCurrentWindow } from '@tauri-apps/api/window';
 	import AboutDialog from '../lib/components/AboutDialog.svelte';
+	import UpdateBanner from '../lib/components/UpdateBanner.svelte';
 	import SearchDialog from '../lib/components/SearchDialog.svelte';
 	import StatsDialog from '../lib/components/StatsDialog.svelte';
 	import TourDialog from '../lib/components/TourDialog.svelte';
@@ -42,6 +43,7 @@
 	import { setWorkspace } from '../lib/db';
 	import { windowDataset, refreshWindowTitle } from '../lib/datasets';
 	import SetPicker from '../lib/components/SetPicker.svelte';
+	import BackupDialog from '../lib/components/BackupDialog.svelte';
 	import DataDialog from '../lib/components/DataDialog.svelte';
 	import ImportDialog from '../lib/components/ImportDialog.svelte';
 	import { onDataChanged, openWindow, reportRoute, windowReady } from '../lib/windowing';
@@ -317,7 +319,9 @@
 	<ConfirmDialog />
 	<GroupEditor />
 	<DataDialog />
+	{#if !isMobile}<BackupDialog />{/if}
 	{#if !isMobile}<CloseDialog />{/if}
+	{#if !isMobile}<UpdateBanner />{/if}
 	<AboutDialog />
 	<SearchDialog />
 	<StatsDialog />

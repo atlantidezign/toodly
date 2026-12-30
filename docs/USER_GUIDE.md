@@ -373,16 +373,31 @@ In **Settings** you can launch toodly when the system starts. It then restores y
 
 In **Settings → Data**:
 
-- **Export everything…** saves a single `.zip` with all your data sets, attachments, window layout and preferences. Keep it somewhere safe.
+- **Export everything…** saves a single `.zip` with all your data sets, attachments, notes, window layout and preferences (not the password vault: see *Backup* below). Keep it somewhere safe.
 - **Import from zip…** reads a backup and asks what to do with your current data:
   - **Append to existing sets**: the backup's data sets are added next to the ones you have. If a name is already used, `(2)`, `(3)`… is added. Nothing is touched. Open them afterwards from *Settings → Data*.
   - **Overwrite existing data**: deletes **all** current data sets and restores the backup, including windows and preferences. This cannot be undone and asks for confirmation.
 
 Files that are not toodly backups, or that come from a newer, unsupported version, are rejected with a message.
 
+### Backup
+
+**Settings → Data → Backup and restore → Manage…** (on the PC) opens the *Backup* window, the one place to save any part of toodly. Tick what you want to keep, the choice is remembered:
+
+| Part | What goes into the zip |
+|---|---|
+| **To-do data** | all data sets, with tasks, lists, groups and attachments |
+| **Passwords** | a copy of the vault, **still encrypted** (it can be made with the vault locked) |
+| **Notes** | text, pictures and drawings, trash included |
+| **App data** | window layout, all preferences (including *start with the system* and the automatic backup frequency, folder and copies) and task templates |
+
+*Run now* next to a part saves that part alone (the file name says which); *Back up the selected items now* saves all the ticked ones in one zip.
+
+**Restoring**: *Restore from zip…* in the same window (or *Settings → Data → Manage… → Import from zip…*) offers only what the file contains. **Restore the passwords** is a separate choice: if a vault is already there you must unlock it first and it is replaced, and afterwards you open it with the master password it had when the backup was made. *Append* and *Overwrite* never touch the vault. A backup without data sets leaves your data sets as they are. *Overwrite* also brings back the app settings. A setting never changed on the computer that made the backup is not in the file and stays as it is here. The sync settings and pairings (device name, paired devices, *receive*, *sync the vault*) are never in a backup: they belong to the device, so pair again. For the automatic backup, if the saved folder does not exist on this computer, the one already chosen here stays and the *Backup* window asks you to choose.
+
 ### Automatic backup
 
-In **Settings → Data → Automatic backup** choose how often (daily/weekly), the folder and how many backups to keep, then *Run now* to test it. Backups are made while toodly is running (tray included), at most one at a time even with several windows open. Files are called `toodly-auto-<date>.zip`; older ones are deleted automatically (only files with that name).
+Under *Automatic backup* in the same window choose how often (daily/weekly), the folder and how many backups to keep, then *Run now* to test it. It saves the parts ticked above. Only the latest files are kept, whatever they contain: if you untick a part, older backups that had it are eventually deleted. Backups are made while toodly is running (tray included), at most one at a time even with several windows open. Files are called `toodly-auto-<date>.zip`; older ones are deleted automatically (only files with that name).
 
 ### Calendar export (.ics)
 
@@ -411,7 +426,7 @@ Open **Settings** from the sidebar.
 - **Launch toodly at system startup**.
 - **Shortcuts**: a reminder of the main shortcuts.
 - **Data**: manage data sets, export, import, delete everything.
-- **About**: version and author.
+- **Application**: *About* (version and author), **Updates** and *Quit toodly*. Press **Check** to see whether a newer version has been published: **Install and restart** downloads it, verifies its signature, installs it and reopens toodly with your data as it was. If this copy cannot install it by itself (Linux packages other than the AppImage, builds without the update key), **Download** opens the release page. toodly never checks on its own. On the phone, install the new APK.
 
 ## 14. Keyboard shortcuts
 
@@ -455,7 +470,7 @@ Turn on **Milestone** in a task to show it as a diamond. *Critical path* highlig
 
 ## 15. Where your data is stored
 
-Everything is stored locally; toodly has no account and sends nothing to the internet. Notes are in `memos.db`, next to the databases.
+Everything is stored locally; toodly has no account and sends nothing to the internet. It contacts GitHub only when you check for updates or install one, and sends none of your data. Notes are in `memos.db`, next to the databases.
 
 | System | Databases (one per data set), `datasets.json` | Window layout, attachments, language |
 |---|---|---|
@@ -503,7 +518,7 @@ Change the master password (the current one is required) or generate a new recov
 ### Import, export and backup (arrows icon)
 - **Import CSV** from Bitwarden, Chrome/Edge, Firefox, KeePass or KeePassXC. Entries already in the vault are skipped. Columns are recognised by their header name: `Group` (levels separated by `/`), `Title`, `Username`, `Password`, `URL`, `Notes`, `TOTP` (base32 secret or `otpauth://` URI), `Favorite` (`1`, `true`, `yes`, `y` or `si` = favourite; empty or anything else = not), `Expires` (password expiry), and `Created` / `Last Modified` (`2026-01-31`, `2026-01-31 10:20:30` or `31/01/2026`; invalid or future dates fall back to the import time). Other columns (for example `Icon`) are ignored. The CSV holds your passwords in clear text: delete it afterwards, also from the recycle bin.
 - **Export CSV** is meant for moving to another manager and writes passwords in clear text; it asks for the master password again.
-- **Save a copy / Restore** handle an encrypted file you can keep anywhere. Restoring replaces the vault and then needs the master password that copy had. The normal backup (*Export all…*) does not contain the vault, and *Delete all data* does not erase it: back it up on its own.
+- **Save a copy / Restore** handle an encrypted file you can keep anywhere. Restoring replaces the vault and then needs the master password that copy had. *Export all…* does not contain the vault (*Settings → Data → Backup and restore* can include it), and *Delete all data* does not erase it.
 
 ### Where it is stored
 `vault.db` in the same folder as your data sets (see section 15). Turning the setting off hides the vault and locks it; nothing is deleted.

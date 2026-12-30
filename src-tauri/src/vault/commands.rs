@@ -12,7 +12,7 @@ use super::store::Store;
 use super::csvio;
 use super::{policy, totp, util, Vault};
 use serde::Serialize;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -412,16 +412,20 @@ pub fn vault_import_csv(app: AppHandle, state: State<'_, VaultState>, path: Stri
 /// Copia di sicurezza del vault (file cifrato): si può fare anche a vault bloccato.
 #[tauri::command(async)]
 pub fn vault_backup(app: AppHandle, state: State<'_, VaultState>, path: String) -> std::result::Result<(), String> {
-    let target = PathBuf::from(&path);
-    let g = lock_inner(&state);
+    copy_vault(&app, &state, &PathBuf::from(&path))
+}
+
+/// Copia il vault (cifrato com'è) in `target`; la usa anche il backup generale (`backup.rs`).
+pub(crate) fn copy_vault(app: &AppHandle, state: &VaultState, target: &Path) -> std::result::Result<(), String> {
+    let g = lock_inner(state);
     match g.vault.as_ref() {
-        Some(v) => v.backup_to(&target).map_err(String::from),
+        Some(v) => v.backup_to(target).map_err(String::from),
         None => {
-            let src = vault_path(&app)?;
+            let src = vault_path(app)?;
             if !src.exists() {
                 return Err(VaultError::NotFound.into());
             }
-            Store::open(&src).and_then(|s| s.backup_to(&target)).map_err(String::from)
+            Store::open(&src).and_then(|s| s.backup_to(target)).map_err(String::from)
         }
     }
 }
@@ -430,12 +434,22 @@ pub fn vault_backup(app: AppHandle, state: State<'_, VaultState>, path: String) 
 /// serve il vault sbloccato e quello attuale viene sostituito (poi va sbloccato con la password della copia).
 #[tauri::command(async)]
 pub fn vault_restore(app: AppHandle, state: State<'_, VaultState>, path: String, replace: bool) -> std::result::Result<(), String> {
-    let src = PathBuf::from(&path);
-    csvio::validate_backup(&src).map_err(String::from)?;
-    let dst = vault_path(&app)?;
+    restore_vault(&app, &state, &PathBuf::from(&path), replace)
+}
+
+/// `true` se il file contiene un vault. Dopo «Cancella il vault» il file resta ma è vuoto: non conta.
+/// Un file illeggibile conta, così non viene sovrascritto senza chiederlo.
+fn holds_vault(path: &Path) -> bool {
+    path.exists() && !matches!(Store::open(path).and_then(|s| s.meta()), Ok(None))
+}
+
+/// Come `vault_restore`; la usa anche il ripristino dal backup generale.
+pub(crate) fn restore_vault(app: &AppHandle, state: &VaultState, src: &Path, replace: bool) -> std::result::Result<(), String> {
+    csvio::validate_backup(src).map_err(String::from)?;
+    let dst = vault_path(app)?;
     {
-        let mut g = lock_inner(&state);
-        if dst.exists() || g.vault.is_some() {
+        let mut g = lock_inner(state);
+        if g.vault.is_some() || holds_vault(&dst) {
             if !replace {
                 return Err(VaultError::AlreadyExists.into());
             }
@@ -451,7 +465,7 @@ pub fn vault_restore(app: AppHandle, state: State<'_, VaultState>, path: String,
             let _ = std::fs::remove_file(PathBuf::from(name));
         }
         let tmp = dst.with_extension("restore.tmp");
-        std::fs::copy(&src, &tmp).map_err(|e| VaultError::Storage(e.to_string()))?;
+        std::fs::copy(src, &tmp).map_err(|e| VaultError::Storage(e.to_string()))?;
         std::fs::rename(&tmp, &dst).map_err(|e| VaultError::Storage(e.to_string()))?;
     }
     let _ = app.emit(EVENT_LOCKED, ());
@@ -478,6 +492,23 @@ mod tests {
                 ..Default::default()
             }),
         }
+    }
+
+    #[test]
+    fn a_wiped_vault_file_does_not_block_a_restore() {
+        let dir = std::env::temp_dir().join(format!("toodly-holds-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("v.db");
+        assert!(!holds_vault(&path), "missing file");
+        let (v, _) = Vault::create(Store::open(&path).unwrap(), "prova-password-lunga", KdfParams::new(256, 1, 1), false, true).unwrap();
+        drop(v);
+        assert!(holds_vault(&path));
+        Store::open(&path).unwrap().wipe().unwrap();
+        assert!(!holds_vault(&path), "wiped");
+        let junk = dir.join("junk.db");
+        std::fs::write(&junk, b"not a database at all, just text").unwrap();
+        assert!(holds_vault(&junk), "unreadable files are never overwritten silently");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

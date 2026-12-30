@@ -33,6 +33,7 @@ Right-hand drawer: Markdown description (toolbar, Ctrl+B/I shortcuts, automatic 
 - Tray icon: left click restores the last active window, right click shows *Open New Window / New Quick Task / Quit*.
 - Closing the last window asks whether to **quit** or **stay in the tray** (reopen with a left click on the tray icon or from the *Open New Window* menu entry; *Quit* ends the process).
 - Autostart (toggle in Settings).
+- **Updates** (*Settings → Application*, desktop): checks GitHub for a newer release only when asked, then downloads, verifies the signature, installs and restarts, with a progress notice; where that is not possible it links to the release page.
 - Global **Quick Add** `Ctrl+Shift+Space` (`Cmd+Shift+Space` on macOS): a floating bar at the center of the screen; the task goes into the set of the most recently used window.
 
 Quick Add and the "add" bar understand: `!high` `!medium` `!low`, `@today` `@tomorrow`, `#ListName` (the Italian forms `!alta` `!media` `!bassa`, `@oggi` `@domani` work as well).
@@ -61,7 +62,8 @@ Quick Add and the "add" bar understand: `!high` `!medium` `!low`, `@today` `@tom
 
 - **Templates**: *Save as template* (details panel) stores a task with all its sub-tasks; the *Template* button next to the add bar in the List view creates a new copy (undoable as a single step). Dates are saved as distances from the main task, so they follow the "reference date" you choose. Stored in `localStorage` (`toodly.templates`), hence valid for every data set and included in backups.
 - **Attachment preview**: the eye button on an attachment shows images, PDFs (where the web view supports it) and the start of text files inside the details panel (files up to 8 MB).
-- **Automatic backup** (Settings → Data): daily or weekly full `.zip` backup (same content as *Export all…*) into a chosen folder while toodly is running; only the latest 3/7/14/30 `toodly-auto-*.zip` files are kept. Settings are per computer (`toodly-internal.*`, not in backups); with several windows only one runs the backup.
+- **Backup** (Settings → Data → Backup and restore → Manage…, its own window, desktop): pick *To-do data*, *Passwords* (the encrypted vault), *Notes* and *App data*; run one part or all the selected ones, and *Restore from zip…*.
+- **Automatic backup** (Settings → Data → Backup and restore): daily or weekly `.zip` of the selected parts into a chosen folder while toodly is running; only the latest 3/7/14/30 `toodly-auto-*.zip` files are kept. Settings are stored per computer (`toodly-internal.*`) and travel in a backup only with *App data*; with several windows only one runs the backup.
 - **Calendar export**: *Export .ics…* writes the open tasks with a due date of the current set as iCalendar events (all-day or with start/end time; recurrence → `RRULE`, reminder → `VALARM`, tags → `CATEGORIES`).
 - **Accessibility**: Gantt bars and rows are keyboard-focusable (`Enter`/`Space` opens, `Alt+←/→` moves a bar by a day), darker priority colours in the light theme, animations are skipped when the system asks for reduced motion.
 
@@ -127,7 +129,7 @@ workspaces/<setId>.json             dump of all tables of the set
 attachments/<setId>/<attachmentId>/…  attached files
 ```
 
-`formatVersion` (currently **1**) is the version of the export format: on import the manifest and its version are read first (backups from other apps, without a version, or newer ones are rejected with a clear message; a future version 2 can have its own reader, see `read_backup` in `backup.rs` and `pickAndReadBackup` in `backup.ts`).
+`formatVersion` is the version of the export format: **1** data sets only, **2** also notes (`memos.json`), **3** with the encrypted vault (`vault.db`) or without data sets. On import the manifest and its version are read first; backups from other apps, without a version, or newer ones are rejected with a clear message.
 
 "Import from zip…" asks: **Append** (imported sets are added to the existing ones) or **Overwrite** (deletes all current sets, with confirmation, and restores window layout and preferences too). If an imported name matches an existing one (or another imported one), " (2)", " (3)"… is appended to keep names unique. Internal ids are regenerated where needed and attachments are restored into the app folder.
 
@@ -156,7 +158,7 @@ Settings → *Password vault* turns on an encrypted password manager (off by def
 - **Clipboard**: copying is done by the backend; the clipboard is emptied after 15 s / 30 s / 1 min (or never) only if it still holds that value.
 - **Generator**: length 8–64, lower/upper case, digits, symbols, optional exclusion of ambiguous characters; drawn from the operating-system random source.
 - **On the phone** (opt-in): with *Sync the password vault too* on at both ends, the encrypted vault is synced (ciphertext only; the master password is typed on each device). The phone has a compact vault — search, folders, full-screen detail, copy with auto-clear, TOTP, add/edit, camera scan of TOTP QR codes — blocks screenshots, locks after 30 s in the background and is excluded from Google backup.
-- **Import / export / backup** (key icon area, *Import / export* button): CSV import (columns recognised by their header, including `Favorite`, `Expires`, `Created` and `Last Modified`, which keep the dates of the source file; Bitwarden, Chrome/Edge, Firefox, KeePass/KeePassXC; `Root/` group prefixes removed; identical entries skipped; invalid TOTP secrets ignored and counted), **plaintext** CSV export in the Bitwarden layout after re-entering the master password, and an encrypted vault backup / restore (a restore replaces the vault and locks it; it needs the backup's own password). The zip backup of the data sets does not include the vault, and *Delete all data* does not delete it.
+- **Import / export / backup** (key icon area, *Import / export* button): CSV import (columns recognised by their header, including `Favorite`, `Expires`, `Created` and `Last Modified`, which keep the dates of the source file; Bitwarden, Chrome/Edge, Firefox, KeePass/KeePassXC; `Root/` group prefixes removed; identical entries skipped; invalid TOTP secrets ignored and counted), **plaintext** CSV export in the Bitwarden layout after re-entering the master password, and an encrypted vault backup / restore (a restore replaces the vault and locks it; it needs the backup's own password). *Export all…* does not include the vault (*Settings → Data → Backup and restore* can), and *Delete all data* does not delete it.
 - **Short master passwords** (under 12 characters) are allowed only after an explicit "weak password, use anyway?" confirmation.
 
 Not in this version: autofill / browser extension, biometric or "remember on this PC" unlock, passphrase generator, online breach lookup, attachments in entries, a common-password check on the master password.

@@ -7,6 +7,22 @@ The section of the version being released is used as the text of the GitHub rele
 
 ## [Unreleased]
 
+## [1.6.1] - 2026-12-30
+
+### Added
+- **Updates from the app** (PC): *Settings → Application → Check* looks for a newer version and **Install and restart** downloads it, verifies its signature, installs it and reopens toodly. Nothing is checked on its own. It works from this version onwards, with signed releases ([docs/UPDATES.md](docs/UPDATES.md)).
+- **Settings → Data → Backup and restore**, one place to back up everything: choose among *To-do data*, *Passwords*, *Notes* and *App data* (remembered), run one part alone or all the selected ones now.
+- *App data* carries all the app settings, including the automatic backup ones (frequency, folder, copies to keep) and *start with the system*, restored with *Overwrite*. Sync pairings stay on their device. A folder that does not exist on the computer is not used: the *Backup* window asks for another.
+- The password vault can go into the zip backup, as its encrypted file (opening it needs the master password). *Import from zip* offers **Restore the passwords**.
+
+### Changed
+- **Automatic backup** moved from *Settings → Data* to the *Backup* window (*Settings → Data → Backup and restore*) and saves what is selected there. Everything is selected by default, so it now includes the password vault too, if you have one.
+- A backup that contains the vault, or no data sets, has format 3, which older versions refuse.
+
+### Fixed
+- Restoring a backup did not bring back the vault visibility, the vault view and the sync frequency.
+- After **Delete vault**, restoring a saved copy answered that a vault already existed.
+
 ## [1.6.0] - 2026-12-24
 
 ### Added
@@ -170,7 +186,8 @@ The section of the version being released is used as the text of the GitHub rele
 ### Added
 - First public version: tasks, sub-tasks, dependencies, lists, groups, filters, List / Kanban / Calendar views, multi-window data sets, tray, Quick Add, backup and restore, Italian and English UI.
 
-[Unreleased]: https://github.com/atlantidezign/toodly/compare/v1.6.0...HEAD
+[Unreleased]: https://github.com/atlantidezign/toodly/compare/v1.6.1...HEAD
+[1.6.1]: https://github.com/atlantidezign/toodly/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/atlantidezign/toodly/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/atlantidezign/toodly/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/atlantidezign/toodly/compare/v1.3.6...v1.4.0

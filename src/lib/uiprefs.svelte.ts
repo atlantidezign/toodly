@@ -1,5 +1,6 @@
 /** Preferenze di interfaccia salvate in localStorage (prefisso `toodly.`: finiscono anche nei backup). */
 import { invoke } from '@tauri-apps/api/core';
+import { BACKUP_PARTS, parseBackupOff, type BackupPart } from './backupparts';
 const KEY_NUMBERS = 'toodly.showNumbers';
 const KEY_BADGE = 'toodly.badge';
 const KEY_NEWS = 'toodly.news';
@@ -15,9 +16,10 @@ const KEY_SECTIONS = 'toodly.drawerClosed';
 const KEY_VAULT = 'toodly.showVault';
 const KEY_VAULT_IDLE = 'toodly.vaultIdle';
 const KEY_VAULT_CLIP = 'toodly.vaultClip';
+const KEY_BACKUP_OFF = 'toodly.backupOff';
 let vaultChanges = 0;
 
-export const uiprefs = $state<{ showBadge: boolean; showNews: boolean; promptDone: boolean; showNumbers: boolean; showEconomy: boolean; showVault: boolean; vaultIdle: number; vaultClip: number; economyOff: string[]; remindersEnabled: boolean; allDayTime: string; tourDone: boolean; closedSections: string[]; density: 'compact' | 'normal' | 'comfy'; textScale: number }>({
+export const uiprefs = $state<{ showBadge: boolean; showNews: boolean; promptDone: boolean; showNumbers: boolean; showEconomy: boolean; showVault: boolean; vaultIdle: number; vaultClip: number; economyOff: string[]; backupOff: BackupPart[]; remindersEnabled: boolean; allDayTime: string; tourDone: boolean; closedSections: string[]; density: 'compact' | 'normal' | 'comfy'; textScale: number }>({
 	showBadge: true,
 	showNews: true,
 	promptDone: false,
@@ -27,6 +29,7 @@ export const uiprefs = $state<{ showBadge: boolean; showNews: boolean; promptDon
 	vaultIdle: 300,
 	vaultClip: 30,
 	economyOff: [],
+	backupOff: [],
 	remindersEnabled: true,
 	allDayTime: '09:00',
 	tourDone: true,
@@ -72,6 +75,7 @@ function load() {
 	} catch {
 		uiprefs.economyOff = [];
 	}
+	uiprefs.backupOff = parseBackupOff(get(KEY_BACKUP_OFF));
 	uiprefs.remindersEnabled = get(KEY_REMINDERS) !== '0';
 	const t = get(KEY_ALLDAY);
 	uiprefs.allDayTime = t && /^\d{2}:\d{2}$/.test(t) ? t : '09:00';
@@ -156,6 +160,12 @@ export function setEconomyIn(view: string, on: boolean) {
 	uiprefs.economyOff = on ? uiprefs.economyOff.filter((v) => v !== view) : [...new Set([...uiprefs.economyOff, view])];
 	put(KEY_ECO_OFF, JSON.stringify(uiprefs.economyOff));
 }
+/** Parti incluse nel backup dei selezionati e in quello automatico (si salvano quelle escluse: di base c'è tutto). */
+export function setBackupPart(part: BackupPart, on: boolean) {
+	uiprefs.backupOff = BACKUP_PARTS.filter((p) => (p === part ? !on : uiprefs.backupOff.includes(p)));
+	put(KEY_BACKUP_OFF, JSON.stringify(uiprefs.backupOff));
+}
+export const backupSelection = (): BackupPart[] => BACKUP_PARTS.filter((p) => !uiprefs.backupOff.includes(p));
 export function setRemindersEnabled(v: boolean) {
 	uiprefs.remindersEnabled = v;
 	put(KEY_REMINDERS, v ? '1' : '0');

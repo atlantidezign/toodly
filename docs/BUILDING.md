@@ -19,13 +19,14 @@ Other scripts: `npm run check` (svelte-check), `npm run build` (**frontend only*
 
 ## Windows shortcuts
 
-Four files in the project root, to double-click or run from a terminal:
+Five files in the project root, to double-click or run from a terminal:
 
 | File | What it does |
 |---|---|
 | `run.cmd` | `npm run tauri dev` |
 | `run-android.cmd` | `npm run android:setup`, then `npm run tauri android dev` on the phone connected by USB or the running emulator (`run-android.cmd "<device name>"` when there are several) |
-| `build.cmd` | `npm run tauri build`, then opens `src-tauri\target\release\bundle` |
+| `build.cmd` | `npm run tauri build`, then opens `src-tauri\target\release\bundle`. With a signing key it also prepares the update files in `release\v<version>` ([UPDATES.md](UPDATES.md)) |
+| `keygen.cmd` | Once: creates the key that signs the updates |
 | `apk.cmd` | `npm run android:setup`, release APK for 64-bit ARM phones, signed with the debug key and copied to the Desktop as `toodly.apk`. The signing step is `scripts/apk-desktop.ps1` |
 
 ## Creating the executable / installer
@@ -34,8 +35,8 @@ Four files in the project root, to double-click or run from a terminal:
 
 | System | Direct executable | Installers / packages (`src-tauri/target/release/bundle/…`) |
 |---|---|---|
-| **Windows** | `src-tauri/target/release/toodly.exe` (requires WebView2) | `nsis/toodly_1.6.0_x64-setup.exe`, `msi/toodly_1.6.0_x64_en-US.msi` |
-| **macOS** | — | `macos/toodly.app`, `dmg/toodly_1.6.0_<arch>.dmg` |
+| **Windows** | `src-tauri/target/release/toodly.exe` (requires WebView2) | `nsis/toodly_1.6.1_x64-setup.exe`, `msi/toodly_1.6.1_x64_en-US.msi` |
+| **macOS** | — | `macos/toodly.app`, `dmg/toodly_1.6.1_<arch>.dmg` |
 | **Linux** | `src-tauri/target/release/toodly` | `deb/*.deb`, `rpm/*.rpm`, `appimage/*.AppImage` |
 
 Useful commands:
@@ -200,7 +201,7 @@ npm run tauri ios build                # builds an .ipa (archive) for distributi
 
 ## Releasing a new version
 
-The version lives in three places and must be kept aligned: `package.json`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`.
+The version lives in three places and must be kept aligned: `package.json`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`. For a release the app can install by itself, sign the build and attach `latest.json`: [UPDATES.md](UPDATES.md).
 
 ## Project structure
 

@@ -1,8 +1,11 @@
 /**
  * Backup automatico periodico in una cartella scelta dall'utente.
- * Le impostazioni stanno in `toodly-internal.*`: sono legate a questo computer e non finiscono nei backup.
+ * Salva le parti scelte in Impostazioni → Dati → Backup e ripristino (`backupSelection`). Le altre impostazioni stanno in
+ * `toodly-internal.*`; frequenza, cartella e numero di copie vanno anche nei «Dati dell'app» di un backup.
  */
-import { autoBackupTo } from './backup';
+import { invoke } from '@tauri-apps/api/core';
+import { autoBackupTo, backupErrorText } from './backup';
+import { backupSelection } from './uiprefs.svelte';
 
 export type AutoMode = 'off' | 'daily' | 'weekly';
 
@@ -11,14 +14,17 @@ const K_DIR = 'toodly-internal.autoBackupDir';
 const K_KEEP = 'toodly-internal.autoBackupKeep';
 const K_LAST = 'toodly-internal.autoBackupLast';
 const K_LOCK = 'toodly-internal.autoBackupLock';
+/** cartella di un backup ripristinato che su questo computer non c'è: si avvisa finché non se ne sceglie una */
+const K_MISSING = 'toodly-internal.autoBackupMissingDir';
 
-export const autoBackup = $state<{ mode: AutoMode; dir: string; keep: number; last: string | null; running: boolean; error: string }>({
+export const autoBackup = $state<{ mode: AutoMode; dir: string; keep: number; last: string | null; running: boolean; error: string; missingDir: string }>({
 	mode: 'off',
 	dir: '',
 	keep: 7,
 	last: null,
 	running: false,
-	error: ''
+	error: '',
+	missingDir: ''
 });
 
 function get(k: string): string | null {
@@ -41,6 +47,7 @@ export function loadAutoBackup() {
 	const k = Number(get(K_KEEP));
 	autoBackup.keep = [3, 7, 14, 30].includes(k) ? k : 7;
 	autoBackup.last = get(K_LAST);
+	autoBackup.missingDir = get(K_MISSING) ?? '';
 }
 
 export function setAutoMode(m: AutoMode) {
@@ -50,10 +57,40 @@ export function setAutoMode(m: AutoMode) {
 export function setAutoDir(d: string) {
 	autoBackup.dir = d;
 	put(K_DIR, d);
+	autoBackup.missingDir = '';
+	put(K_MISSING, '');
 }
 export function setAutoKeep(n: number) {
 	autoBackup.keep = n;
 	put(K_KEEP, String(n));
+}
+
+export interface AutoSettings {
+	mode: AutoMode;
+	dir: string;
+	keep: number;
+}
+
+/** Le impostazioni da mettere nello zip (non l'ora dell'ultimo backup, che vale solo qui). */
+export function autoSettings(): AutoSettings {
+	loadAutoBackup();
+	return { mode: autoBackup.mode, dir: autoBackup.dir, keep: autoBackup.keep };
+}
+
+/**
+ * Ripristina le impostazioni di un backup. Una cartella che su questo computer non esiste non si usa:
+ * resta quella attuale (se c'è) e la finestra Backup lo segnala.
+ */
+export async function restoreAutoSettings(s: Partial<AutoSettings>) {
+	loadAutoBackup();
+	if (s.mode === 'off' || s.mode === 'daily' || s.mode === 'weekly') setAutoMode(s.mode);
+	if (typeof s.keep === 'number' && [3, 7, 14, 30].includes(s.keep)) setAutoKeep(s.keep);
+	if (typeof s.dir !== 'string' || !s.dir) return;
+	if (await invoke<boolean>('folder_exists', { path: s.dir })) setAutoDir(s.dir);
+	else {
+		autoBackup.missingDir = s.dir;
+		put(K_MISSING, s.dir);
+	}
 }
 
 const HOUR = 3600_000;
@@ -63,6 +100,8 @@ const interval = (m: AutoMode) => (m === 'weekly' ? 7 * 24 * HOUR - HOUR : m ===
 export async function runAutoBackup(force = false): Promise<boolean> {
 	loadAutoBackup();
 	if (!autoBackup.dir || (!force && autoBackup.mode === 'off')) return false;
+	const parts = backupSelection();
+	if (!parts.length) return false;
 	const now = Date.now();
 	if (!force) {
 		const last = autoBackup.last ? Date.parse(autoBackup.last) : 0;
@@ -79,14 +118,14 @@ export async function runAutoBackup(force = false): Promise<boolean> {
 	autoBackup.running = true;
 	autoBackup.error = '';
 	try {
-		await autoBackupTo(autoBackup.dir, autoBackup.keep);
+		await autoBackupTo(autoBackup.dir, autoBackup.keep, parts);
 		const iso = new Date().toISOString();
 		autoBackup.last = iso;
 		put(K_LAST, iso);
 		return true;
 	} catch (e) {
 		console.error('backup automatico non riuscito', e);
-		autoBackup.error = e instanceof Error ? e.message : String(e);
+		autoBackup.error = backupErrorText(e);
 		return false;
 	} finally {
 		autoBackup.running = false;

@@ -11,3 +11,6 @@ _to_delete
 *.rar
 SPECS.md
 package-lock.json
+# signing key (never commit) and files prepared for a release by scripts/make-latest-json.mjs
+*.key
+release/
