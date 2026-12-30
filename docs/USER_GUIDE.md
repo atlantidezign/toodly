@@ -454,7 +454,7 @@ Open **Settings** from the sidebar.
 
 - **Search**: press `Ctrl+K` (or the magnifier in the header), type, narrow by list or priority, use ↑ ↓ and Enter to open a task.
 - **Undo**: `Ctrl+Z` reverts the last operations, even deletions; right after deleting you can click *Undo* in the notice. `Ctrl+Y` redoes.
-- **Reminders**: open a task and choose *Reminder* (it needs a due date; without a start time the default time from Settings is used). Allow notifications if the system asks. Notifications arrive while toodly is running, also in the tray.
+- **Reminders**: open a task and choose *Reminder* (it needs a due date; without a start time the default time from Settings is used). Allow notifications if the system asks. On the PC they arrive while toodly is running, also in the tray. On the Android phone they are handed to the system and arrive **with toodly closed** too, for all data sets; the phone knows about a change made on the PC only after a sync, so open toodly now and then. Some phones stop alarms of apps they "optimise": if a reminder does not arrive, exclude toodly from battery optimisation.
 - **Icon counter**: the toodly icon in the taskbar shows a small circle with the number of open tasks that are overdue or due today, summed over all your data sets (in the toodly purple). It updates every minute and after each change; turn it off in Settings → Reminders. On Windows it is a taskbar overlay, on macOS and Linux the badge count. While there is unseen news from sync the circle shows that instead, with a plus sign (`+3`): see [chapter 18](#18-phone-and-sync-experimental).
 - **Statistics**: the chart icon in the sidebar, below *Filters*.
 - **Tour**: Settings → *Getting started* shows the welcome tour again.
@@ -495,11 +495,11 @@ toodly can keep your passwords too, encrypted on your computer. Nothing is sent 
 
 ### Turn it on and create the vault
 1. **Settings → Password vault**: switch on *Password manager*. A *Vault password* entry appears in the sidebar.
-2. Open it and choose a **master password** (at least 12 characters recommended; a long phrase is best — a shorter one is accepted only after you confirm the *Weak password* warning). Keep *Generate a recovery key* ticked and store the key you are shown somewhere safe, away from the computer: it is displayed **once** and is the only way in if you forget the password. Nobody, including the author, can recover a forgotten master password.
+2. Open it and choose a **master password** (at least 12 characters recommended; a long phrase is best — a shorter or very common one is accepted only after you confirm the warning). *Suggest a passphrase* proposes six random words: write them down, then type them again to confirm. Keep *Generate a recovery key* ticked and store the key you are shown somewhere safe, away from the computer: it is displayed **once** and is the only way in if you forget the password. Nobody, including the author, can recover a forgotten master password.
 3. The master password is never saved and never leaves this computer.
 
 ### Using it
-- **New entry** (or *+* on a group's row): title, username, password (*Generate* opens the generator), URL, TOTP secret, expiry date, group, icon and notes.
+- **New entry** (or *+* on a group's row): title, username, password (*Generate* opens the generator: random characters, or a *Passphrase* of random words that is easier to read and type), URL, TOTP secret, expiry date, group, icon and notes.
 - Click an entry to open its panel on the right: the eye shows the password, the copy buttons put a value in the clipboard (it is cleared after the time set in Settings), the arrow opens the URL in your browser.
 - **Two-factor codes**: paste the secret (or the `otpauth://` link) the website shows when you enable two-factor authentication; the 6-digit code and its countdown appear in the panel.
 - **Expiry**: entries expired or expiring within two weeks get a red or amber badge.
@@ -510,7 +510,7 @@ toodly can keep your passwords too, encrypted on your computer. Nothing is sent 
 On the desktop each entry is one row: title, user name, URL, date of the last change and, in *Favourites* and search results, group. Click a column heading to sort by it (click again to reverse); inside the tree the order applies within each group. Pointing at a row shows buttons to copy the user name or the password and to open the URL. Groups and *Favourites* can be collapsed (or all at once from the toolbar), and what is closed stays closed.
 
 ### Password check
-Icons next to a title are suggestions, never obligations: **red** the same password is used elsewhere; **orange** it is short or easy to guess; **blue** it is predictable, because it contains the name of the site or is built like other passwords (`site123abc`, a long common beginning or end, one or two characters of difference). *Password check* in the toolbar lists the flagged entries; the entry panel explains each warning, links the related entries and offers *Ignore for this entry* (remembered on this device until that password changes or a new kind of problem appears). The check runs on your device and does not look up leaked-password databases.
+Icons next to a title are suggestions, never obligations: **red** the same password is used elsewhere; **orange** it is short or easy to guess; **blue** it is predictable, because it contains the name of the site or is built like other passwords (`site123abc`, a long common beginning or end, one or two characters of difference); **grey** it has not been changed for a long time (choose how long at the top of *Password check*: 2 years unless you change it, or *Never*; for imported entries the dates of the file count). *Password check* in the toolbar lists the flagged entries; the entry panel explains each warning, links the related entries and offers *Ignore for this entry* (remembered on this device until that password changes or a new kind of problem appears). The check runs on your device and does not look up leaked-password databases.
 
 ### Security (key icon)
 Change the master password (the current one is required) or generate a new recovery key.
@@ -544,6 +544,8 @@ toodly can run on an Android phone and stay in step with the PC over your home W
 **Where is my data on the phone?** Each data set of the PC arrives as a set on the phone. At the first sync the phone opens the PC's set by itself; to switch sets, tap **Data set** at the bottom of the side menu.
 
 If the PC address shown does not work (several network cards, VPN), type the right address in *PC address* before pairing.
+
+If the PC's address changes later, there is nothing to do: the phone looks for it on the same Wi-Fi and remembers the new address. It takes a few seconds more, and needs a network that lets devices see each other (guest networks often do not); if it fails, pair again.
 
 ### News from sync
 When a sync brings something new or changed, toodly says so and counts it until you have seen it:

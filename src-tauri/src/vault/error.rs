@@ -9,6 +9,8 @@ pub enum VaultError {
     WrongPassword,
     /// Master password sotto la lunghezza consigliata (valore = lunghezza consigliata): serve la conferma esplicita.
     WeakPassword(usize),
+    /// Master password tra le più usate (o fatta allo stesso modo): serve la conferma esplicita.
+    CommonPassword,
     NotFound,
     AlreadyExists,
     Invalid(String),
@@ -23,6 +25,7 @@ impl fmt::Display for VaultError {
             VaultError::Locked => write!(f, "VAULT_LOCKED"),
             VaultError::WrongPassword => write!(f, "WRONG_PASSWORD"),
             VaultError::WeakPassword(n) => write!(f, "WEAK_PASSWORD:{n}"),
+            VaultError::CommonPassword => write!(f, "COMMON_PASSWORD"),
             VaultError::NotFound => write!(f, "NOT_FOUND"),
             VaultError::AlreadyExists => write!(f, "ALREADY_EXISTS"),
             VaultError::Invalid(m) => write!(f, "INVALID:{m}"),

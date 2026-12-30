@@ -1,4 +1,4 @@
-/** Come si guarda il vault su questo dispositivo: sezioni chiuse, ordinamento, segnalazioni ignorate. Solo id, mai segreti. */
+/** Come si guarda il vault su questo dispositivo: sezioni chiuse, ordinamento, segnalazioni ignorate, età da segnalare. Solo id, mai segreti. */
 import { ignoreMark, nextSort, parseView, viewState, type VaultSortKey, type VaultViewState } from './vaultview';
 import type { VaultAuditFinding } from './vault';
 import { loadFilePref, saveFilePref } from './filepref';
@@ -6,6 +6,7 @@ import { loadFilePref, saveFilePref } from './filepref';
 const KEY_CLOSED = 'toodly.vaultClosed';
 const KEY_SORT = 'toodly.vaultSort';
 const KEY_IGNORED = 'toodly.vaultIgnored';
+const KEY_OLD = 'toodly.vaultOldAfter';
 
 function read(key: string): unknown {
 	try {
@@ -14,20 +15,21 @@ function read(key: string): unknown {
 		return null;
 	}
 }
-const hasLocal = () => [KEY_CLOSED, KEY_SORT, KEY_IGNORED].some((k) => read(k) !== null);
+const hasLocal = () => [KEY_CLOSED, KEY_SORT, KEY_IGNORED, KEY_OLD].some((k) => read(k) !== null);
 
-export const vaultPrefs = $state<VaultViewState>(viewState(read(KEY_CLOSED), read(KEY_SORT), read(KEY_IGNORED)));
+export const vaultPrefs = $state<VaultViewState>(viewState(read(KEY_CLOSED), read(KEY_SORT), read(KEY_IGNORED), read(KEY_OLD)));
 
 let changes = 0;
 function save() {
 	changes++;
-	const { closed, sort, ignored } = vaultPrefs;
+	const { closed, sort, ignored, oldAfter } = vaultPrefs;
 	try {
 		localStorage.setItem(KEY_CLOSED, JSON.stringify(closed));
 		localStorage.setItem(KEY_SORT, JSON.stringify(sort));
 		localStorage.setItem(KEY_IGNORED, JSON.stringify(ignored));
+		localStorage.setItem(KEY_OLD, JSON.stringify(oldAfter));
 	} catch {}
-	saveFilePref('vault-view', JSON.stringify({ closed, sort, ignored }));
+	saveFilePref('vault-view', JSON.stringify({ closed, sort, ignored, oldAfter }));
 }
 
 // all'avvio il file prevale sul localStorage; se non c'è ancora, ci si copia quanto già salvato
@@ -39,6 +41,10 @@ void loadFilePref('vault-view').then((text) => {
 	else if (hasLocal()) save();
 });
 
+export function setOldAfter(months: number) {
+	vaultPrefs.oldAfter = months;
+	save();
+}
 export function setClosed(ids: string[]) {
 	vaultPrefs.closed = ids;
 	save();

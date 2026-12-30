@@ -32,13 +32,25 @@ export function sortEntries(list: VaultHeader[], sort: VaultSort, groupPath: (id
 	});
 }
 
-export type VaultIssue = 'reused' | 'weak' | 'pattern';
+export type VaultIssue = 'reused' | 'weak' | 'pattern' | 'old';
+
+/** Dopo quanti mesi senza cambiarla una password è «vecchia»; 0 = non si segnala. */
+export const OLD_CHOICES = [0, 12, 24, 36, 60];
+export const DEFAULT_OLD = 24;
+
+/** Il giorno (AAAA-MM-GG) prima del quale una password è vecchia; null se non si controlla. */
+export function oldBefore(months: number, today: Date): string | null {
+	if (!months) return null;
+	const d = new Date(Date.UTC(today.getFullYear(), today.getMonth() - months, today.getDate()));
+	return d.toISOString().slice(0, 10);
+}
 
 export function issuesOf(f: VaultAuditFinding): VaultIssue[] {
 	const out: VaultIssue[] = [];
 	if (f.reused.length) out.push('reused');
 	if (f.weak) out.push('weak');
 	if (f.site || f.similar.length) out.push('pattern');
+	if (f.old) out.push('old');
 	return out;
 }
 
@@ -55,20 +67,23 @@ export function isIgnored(f: VaultAuditFinding, mark: string | undefined): boole
 	return since === f.since && issuesOf(f).every((k) => known.includes(k));
 }
 
-/** Come si guarda il vault: sezioni chiuse, ordinamento, segnalazioni ignorate. */
+/** Come si guarda il vault: sezioni chiuse, ordinamento, segnalazioni ignorate, età da segnalare. */
 export interface VaultViewState {
 	closed: string[];
 	sort: VaultSort;
 	ignored: Record<string, string>;
+	/** mesi: vedi `OLD_CHOICES` */
+	oldAfter: number;
 }
 
 /** Ricostruisce lo stato da quanto salvato, scartando ciò che non è valido. */
-export function viewState(closed: unknown, sort: unknown, ignored: unknown): VaultViewState {
+export function viewState(closed: unknown, sort: unknown, ignored: unknown, oldAfter?: unknown): VaultViewState {
 	const s = sort as VaultSort | null | undefined;
 	return {
 		closed: Array.isArray(closed) ? closed.filter((x): x is string => typeof x === 'string') : [],
 		sort: s && SORT_KEYS.includes(s.key) && (s.dir === 1 || s.dir === -1) ? { key: s.key, dir: s.dir } : DEFAULT_SORT,
-		ignored: ignored && typeof ignored === 'object' && !Array.isArray(ignored) ? (Object.fromEntries(Object.entries(ignored).filter(([, v]) => typeof v === 'string')) as Record<string, string>) : {}
+		ignored: ignored && typeof ignored === 'object' && !Array.isArray(ignored) ? (Object.fromEntries(Object.entries(ignored).filter(([, v]) => typeof v === 'string')) as Record<string, string>) : {},
+		oldAfter: OLD_CHOICES.includes(oldAfter as number) ? (oldAfter as number) : DEFAULT_OLD
 	};
 }
 
@@ -76,7 +91,7 @@ export function viewState(closed: unknown, sort: unknown, ignored: unknown): Vau
 export function parseView(text: string | null): VaultViewState | null {
 	try {
 		const v = JSON.parse(text ?? 'null');
-		return v && typeof v === 'object' && !Array.isArray(v) ? viewState(v.closed, v.sort, v.ignored) : null;
+		return v && typeof v === 'object' && !Array.isArray(v) ? viewState(v.closed, v.sort, v.ignored, v.oldAfter) : null;
 	} catch {
 		return null;
 	}

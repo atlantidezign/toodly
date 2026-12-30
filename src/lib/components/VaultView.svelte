@@ -1,16 +1,17 @@
 <script lang="ts">
 	import { untrack, onMount } from 'svelte';
-	import { Lock, LockOpen, Plus, FolderPlus, Search, ChevronRight, ChevronDown, ChevronsDownUp, ChevronsUpDown, Folder, Star, KeyRound, ShieldCheck, TriangleAlert, Copy, Eye, EyeOff, Pencil, Trash2, X, Check, FileDown, ExternalLink, UserRound, Repeat, ShieldAlert, Puzzle, ArrowUp, ArrowDown } from '@lucide/svelte';
-	import { t } from '../i18n.svelte';
+	import { Lock, LockOpen, Plus, FolderPlus, Search, ChevronRight, ChevronDown, ChevronsDownUp, ChevronsUpDown, Folder, Star, KeyRound, ShieldCheck, TriangleAlert, Copy, Eye, EyeOff, Pencil, Trash2, X, Check, FileDown, ExternalLink, UserRound, Repeat, ShieldAlert, Puzzle, ArrowUp, ArrowDown, History, Dices } from '@lucide/svelte';
+	import { t, i18n } from '../i18n.svelte';
+	import Select from './Select.svelte';
 	import { askConfirm, showToast } from '../nav.svelte';
 	import { formatStamp, formatDayShort, formatStampDay } from '../dates';
 	import { vaultApi, strength, daysToExpiry, vaultErrorKey, type VaultHeader, type VaultItem, type VaultAuditFinding, type EntryPayload, type CopyField } from '../vault';
-	import { vault, vaultNav, refreshStatus, reloadHeaders, toastVaultError, vaultErrorText } from '../vault.svelte';
+	import { vault, vaultNav, refreshStatus, reloadHeaders, reloadAudit, toastVaultError, vaultErrorText } from '../vault.svelte';
 	import { isMobile, setSecureScreen } from '../platform';
 	import { isNews, seenVault } from '../news.svelte';
 	import { vaultIcon } from '../vaulticons';
-	import { shortUrl, sortEntries, issuesOf, isIgnored, type VaultIssue, type VaultSortKey } from '../vaultview';
-	import { vaultPrefs, setClosed, toggleClosed, sortBy, ignoreFinding, restoreFinding } from '../vaultprefs.svelte';
+	import { shortUrl, sortEntries, issuesOf, isIgnored, OLD_CHOICES, type VaultIssue, type VaultSortKey } from '../vaultview';
+	import { vaultPrefs, setClosed, toggleClosed, sortBy, ignoreFinding, restoreFinding, setOldAfter } from '../vaultprefs.svelte';
 	import VaultEntryEditor from './VaultEntryEditor.svelte';
 	import VaultGroupEditor from './VaultGroupEditor.svelte';
 	import VaultSecurity from './VaultSecurity.svelte';
@@ -22,6 +23,8 @@
 	// ---------- schermata di creazione / sblocco ----------
 	let pw = $state('');
 	let pw2 = $state('');
+	/** la frase proposta si legge in chiaro: va annotata e ripetuta */
+	let showPhrase = $state(false);
 	let recoveryKey = $state('');
 	let useRecovery = $state(false);
 	let withRecovery = $state(true);
@@ -34,7 +37,17 @@
 	const pwStrength = $derived(strength(pw));
 	const createOk = $derived(pw.length > 0 && pw === pw2);
 
+	async function suggestPhrase() {
+		try {
+			pw = await vaultApi.passphrase({ lang: i18n.lang });
+			pw2 = '';
+			showPhrase = true;
+		} catch (e) {
+			error = vaultErrorText(e);
+		}
+	}
 	function resetForm() {
+		showPhrase = false;
 		pw = '';
 		pw2 = '';
 		recoveryKey = '';
@@ -66,7 +79,15 @@
 			await refreshStatus();
 			await reloadHeaders();
 		} catch (e) {
-			error = vaultErrorText(e);
+			if (vaultErrorKey(e).key === 'Questa password è tra le più comuni') {
+				askConfirm({
+					title: t('Password non sicura'),
+					message: t('Questa password è tra le più usate, o è fatta allo stesso modo: è tra le prime che si provano. Vuoi usarla comunque?'),
+					label: t('Usa comunque'),
+					danger: true,
+					run: () => doCreate(true)
+				});
+			} else error = vaultErrorText(e);
 		} finally {
 			busy = false;
 		}
@@ -137,7 +158,8 @@
 	const ISSUES: Record<VaultIssue, { icon: typeof Repeat; color: string; label: string }> = {
 		reused: { icon: Repeat, color: 'text-p3', label: 'Riusata' },
 		weak: { icon: ShieldAlert, color: 'text-orange-500', label: 'Debole' },
-		pattern: { icon: Puzzle, color: 'text-p1', label: 'Prevedibile' }
+		pattern: { icon: Puzzle, color: 'text-p1', label: 'Prevedibile' },
+		old: { icon: History, color: 'text-muted', label: 'Vecchia' }
 	};
 	const findings = $derived(new Map(vault.audit.filter((f) => byId.has(f.id)).map((f) => [f.id, f])));
 	const active = $derived(new Map([...findings].filter(([id, f]) => !isIgnored(f, vaultPrefs.ignored[id]))));
@@ -148,6 +170,7 @@
 	function issueText(k: VaultIssue, f: VaultAuditFinding): string {
 		if (k === 'reused') return t('La stessa password è usata anche altrove.');
 		if (k === 'weak') return t('Corta o facile da indovinare.');
+		if (k === 'old') return t('Non la cambi dal {d}.', { d: formatStampDay(f.since) });
 		if (f.site && f.similar.length) return t('Contiene il nome del sito ed è costruita come altre password.');
 		if (f.site) return t('Contiene il nome del sito o della voce.');
 		return t('È costruita come altre password.');
@@ -532,10 +555,12 @@
 				<div>
 					<label class="mb-1 block text-[12.5px] font-medium" for="v-pw">{t('Password master')}</label>
 					<!-- svelte-ignore a11y_autofocus -->
-					<input id="v-pw" type="password" class="field" autofocus autocomplete="off" bind:value={pw} />
+					<input id="v-pw" type={showPhrase ? 'text' : 'password'} class="field" autofocus autocomplete="off" spellcheck="false" bind:value={pw} />
 					{#if !status.exists}
 						{@render strengthBar(pwStrength)}
 						<p class="mt-1 text-[11.5px] {pw && pw.length < minLen ? 'text-p3' : 'text-muted'}">{t('Consigliati almeno {n} caratteri: meglio una frase lunga.', { n: minLen })}</p>
+						<button type="button" class="mt-1 flex items-center gap-1.5 text-[12px] text-muted hover:text-fg" onclick={suggestPhrase}><Dices size={13} />{t('Proponi una frase')}</button>
+						{#if showPhrase}<p class="mt-1 text-[11.5px] text-muted">{t('Annota la frase in un posto sicuro, poi riscrivila qui sotto.')}</p>{/if}
 					{/if}
 				</div>
 				{#if !status.exists}
@@ -612,10 +637,23 @@
 				{#if auditOnly && !q}
 					<div class="space-y-1.5 px-2 py-2 text-[12.5px]">
 						<div class="flex flex-wrap items-center gap-x-4 gap-y-1">
-							{#each ['reused', 'weak', 'pattern'] as const as k}
+							{#each ['reused', 'weak', 'pattern', 'old'] as const as k}
 								{@const I = ISSUES[k].icon}
 								<span class="flex items-center gap-1.5 {ISSUES[k].color}"><I size={14} />{t(ISSUES[k].label)}<span class="tabular-nums">{issueCount(k)}</span></span>
 							{/each}
+						</div>
+						<div class="flex flex-wrap items-center gap-2">
+							<span class="text-muted">{t('Segnala come vecchie le password non cambiate da')}</span>
+							<div class="w-36">
+								<Select
+									value={String(vaultPrefs.oldAfter)}
+									options={OLD_CHOICES.map((m) => ({ value: String(m), label: m === 0 ? t('Mai') : m === 12 ? t('1 anno') : t('{n} anni', { n: m / 12 }) }))}
+									onchange={(v) => {
+										setOldAfter(Number(v));
+										void reloadAudit();
+									}}
+								/>
+							</div>
 						</div>
 						<p class="text-muted">{t('Sono solo suggerimenti: non sei obbligato a cambiare nulla. Dal dettaglio di una voce puoi ignorarne le segnalazioni.')}</p>
 					</div>

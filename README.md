@@ -9,7 +9,7 @@
 
 <p align="center">
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue.svg"></a>
-  <img alt="Version" src="https://img.shields.io/badge/version-1.6.1-6b3fa0.svg">
+  <img alt="Version" src="https://img.shields.io/badge/version-1.7.0-6b3fa0.svg">
   <img alt="Tauri v2" src="https://img.shields.io/badge/Tauri-v2-24C8DB.svg?logo=tauri&logoColor=white">
   <img alt="Svelte 5" src="https://img.shields.io/badge/Svelte-5-FF3E00.svg?logo=svelte&logoColor=white">
   <img alt="Platforms" src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg">
@@ -51,7 +51,7 @@ Quick notes next to your tasks, written on the phone while you are out and read 
 
 ## Password vault
 
-An optional, encrypted **password manager** lives next to your tasks (**Settings → Password vault**, off by default). One vault, protected by a master password that never leaves the device you type it on: passwords, usernames, addresses, notes and **two-factor (TOTP) codes** with a countdown, grouped in folders, with expiry dates, password history, a generator, favourites, a local **password check** (reused, weak and predictable passwords), and import/export from Bitwarden, Chrome, Firefox and KeePass CSV files. Entries are encrypted with Argon2id + XChaCha20-Poly1305 by the Rust backend; the clipboard is cleared automatically and the vault locks itself when idle. See the [user guide](docs/USER_GUIDE.md#17-password-vault) The vault can also be synced to your phone (opt-in, encrypted data only) — see below — and the [design and threat model](docs/DEVELOPER.md#9-password-vault) are documented.
+An optional, encrypted **password manager** lives next to your tasks (**Settings → Password vault**, off by default). One vault, protected by a master password that never leaves the device you type it on: passwords, usernames, addresses, notes and **two-factor (TOTP) codes** with a countdown, grouped in folders, with expiry dates, password history, a generator (characters or passphrases), favourites, a local **password check** (reused, weak, predictable and old passwords), and import/export from Bitwarden, Chrome, Firefox and KeePass CSV files. Entries are encrypted with Argon2id + XChaCha20-Poly1305 by the Rust backend; the clipboard is cleared automatically and the vault locks itself when idle. See the [user guide](docs/USER_GUIDE.md#17-password-vault) The vault can also be synced to your phone (opt-in, encrypted data only) — see below — and the [design and threat model](docs/DEVELOPER.md#9-password-vault) are documented.
 
 ## Phone and sync (experimental)
 
@@ -102,7 +102,7 @@ The same app builds for **Android** with a touch layout (List, Kanban, Calendar)
 </tr>
 </table>
 
-> **Status:** early release (1.6.1). toodly is young and has been tested mainly on Windows; bug reports and feedback are very welcome.
+> **Status:** early release (1.7.0). toodly is young and has been tested mainly on Windows; bug reports and feedback are very welcome.
 
 ## Download
 
@@ -117,7 +117,7 @@ You can also build them yourself, see [Building](#building).
 - **Tasks** with 4 priorities, hierarchical sub-tasks, **dependencies** ("waiting" until prerequisites are done), due date and start/end time, recurrence, drag & drop reordering.
 - **Views**: 14 ways (15 with the optional Budget report) to look at the same tasks — List, Kanban (by status or priority), monthly and weekly Calendar with time-blocking, Gantt, Graph, and the experimental data-visualization views described [above](#one-dataset-fourteen-views), plus smart views (*Today*, *Next 7 days*, *Important*, *All*), colored lists, and custom **filters** with AND/OR rules.
 - **Themes**: Default, Material, CRT (green phosphor), Nord, Solarized, Dracula, Gruvbox and Rosé Pine, each in light and dark (Settings → Appearance). Adding your own takes one CSS block, see [docs/THEMES.md](docs/THEMES.md).
-- **Productivity**: global search (`Ctrl+K`), undo/redo (`Ctrl+Z`), per-task reminders with system notifications, Gantt, Graph, Orbit and Metro views with Mermaid export, estimated durations and a daily capacity (Ridge), optional estimated costs/revenue with a Budget view, statistics.
+- **Productivity**: global search (`Ctrl+K`), undo/redo (`Ctrl+Z`), per-task reminders with system notifications (on Android also with the app closed), Gantt, Graph, Orbit and Metro views with Mermaid export, estimated durations and a daily capacity (Ridge), optional estimated costs/revenue with a Budget view, statistics.
 - **Groups and sub-groups** (folders) independent from lists, multi-selection with bulk edits, bulk creation of tasks from pasted text or Markdown.
 - **Rich task details**: Markdown description, multiple notes, file attachments.
 - **Multi-window**: every window opens its own **data set**; position, size, sidebar width and view of each window are saved and restored on restart (multi-monitor aware).

@@ -35,8 +35,8 @@ Five files in the project root, to double-click or run from a terminal:
 
 | System | Direct executable | Installers / packages (`src-tauri/target/release/bundle/…`) |
 |---|---|---|
-| **Windows** | `src-tauri/target/release/toodly.exe` (requires WebView2) | `nsis/toodly_1.6.1_x64-setup.exe`, `msi/toodly_1.6.1_x64_en-US.msi` |
-| **macOS** | — | `macos/toodly.app`, `dmg/toodly_1.6.1_<arch>.dmg` |
+| **Windows** | `src-tauri/target/release/toodly.exe` (requires WebView2) | `nsis/toodly_1.7.0_x64-setup.exe`, `msi/toodly_1.7.0_x64_en-US.msi` |
+| **macOS** | — | `macos/toodly.app`, `dmg/toodly_1.7.0_<arch>.dmg` |
 | **Linux** | `src-tauri/target/release/toodly` | `deb/*.deb`, `rpm/*.rpm`, `appimage/*.AppImage` |
 
 Useful commands:
@@ -219,6 +219,6 @@ The phone reads the pairing QR with `tauri-plugin-barcode-scanner` (mobile-only 
 npm run android:setup
 ```
 
-It (1) copies the launcher icons — the same purple check as the desktop icon, adaptive + legacy, kept in `src-tauri/icons/android/` — over the generated resources; (2) rewrites `MainActivity.kt` adding the `ToodlySecure` bridge the vault screen uses for `FLAG_SECURE` (no screenshots / recent-apps preview); (3) sets `android:allowBackup="false"` in the manifest so Google backup never uploads the encrypted vault; it also declares `ACCESS_LOCAL_NETWORK` and adds the `ToodlyLocalNet` bridge that asks for it (needed from Android 17, otherwise the connection to the PC just times out); (4) writes `app/proguard-toodly.pro`, which keeps the ML Kit classes the QR scanner creates by reflection (without it a **release** build closes as soon as the camera opens, while a debug build works). It is safe to run more than once. Then rebuild (`npm run tauri android dev`).
+It (1) copies the launcher icons — the same purple check as the desktop icon, adaptive + legacy, kept in `src-tauri/icons/android/` — over the generated resources; (2) rewrites `MainActivity.kt` adding the `ToodlySecure` bridge the vault screen uses for `FLAG_SECURE` (no screenshots / recent-apps preview); (3) sets `android:allowBackup="false"` in the manifest so Google backup never uploads the encrypted vault; it also declares `ACCESS_LOCAL_NETWORK` and adds the `ToodlyLocalNet` bridge that asks for it (needed from Android 17, otherwise the connection to the PC just times out); it declares `USE_EXACT_ALARM` (`SCHEDULE_EXACT_ALARM` up to Android 12L) so reminders ring on time, and `CHANGE_WIFI_MULTICAST_STATE`, used by the multicast lock that lets the phone find the PC again by mDNS; (4) writes `app/proguard-toodly.pro`, which keeps the ML Kit classes the QR scanner creates by reflection (without it a **release** build closes as soon as the camera opens, while a debug build works). It is safe to run more than once. Then rebuild (`npm run tauri android dev`).
 
 For iOS, on the Mac run `npm run tauri icon src-tauri/icons/icon.png` after `tauri ios init`; it fills the AppIcon set. The iOS equivalents of `FLAG_SECURE` and the backup exclusion are not done (untried).

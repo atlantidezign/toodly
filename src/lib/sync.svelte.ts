@@ -10,7 +10,7 @@ import { listDatasets, assignDataset, deleteDataset } from './datasets';
 import { go } from './nav.svelte';
 import { setToOpen, parseEvery, autoDue } from './syncstatus';
 import { loadFilePref, saveFilePref } from './filepref';
-import { ensureLocalNetwork } from './localnet';
+import { ensureLocalNetwork, holdMulticast } from './localnet';
 
 export interface SyncPeer {
 	id: string;
@@ -154,17 +154,22 @@ export async function refreshSync(): Promise<SyncStatus | null> {
 export async function checkLinks(): Promise<void> {
 	const s = await refreshSync();
 	if (!s || sync.busy) return;
-	await Promise.all(
-		s.remotes.map(async (r) => {
-			sync.links[r.id] = { state: 'checking', error: '' };
-			try {
-				await syncApi.ping(r.id);
-				sync.links[r.id] = { state: 'ok', error: '' };
-			} catch (e) {
-				sync.links[r.id] = { state: 'error', error: String(e) };
-			}
-		})
-	);
+	holdMulticast(true);
+	try {
+		await Promise.all(
+			s.remotes.map(async (r) => {
+				sync.links[r.id] = { state: 'checking', error: '' };
+				try {
+					await syncApi.ping(r.id);
+					sync.links[r.id] = { state: 'ok', error: '' };
+				} catch (e) {
+					sync.links[r.id] = { state: 'error', error: String(e) };
+				}
+			})
+		);
+	} finally {
+		holdMulticast(false);
+	}
 }
 
 let openSet: ((id: string) => Promise<void>) | undefined;
@@ -202,6 +207,7 @@ export async function syncAll(manual: boolean): Promise<void> {
 	lastAttempt = Date.now();
 	const vaultBefore = sync.vault;
 	let current = '';
+	holdMulticast(true);
 	try {
 		if (!(await ensureLocalNetwork(manual))) throw new Error(t(LOCAL_NET_DENIED));
 		let applied = 0;
@@ -237,6 +243,7 @@ export async function syncAll(manual: boolean): Promise<void> {
 		if (current) sync.links[current] = { state: 'error', error: String(e) };
 		if (manual) showToast(t('Sincronizzazione non riuscita') + ': ' + String(e));
 	} finally {
+		holdMulticast(false);
 		sync.busy = false;
 		await refreshSync();
 	}

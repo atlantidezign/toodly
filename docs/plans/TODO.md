@@ -4,16 +4,15 @@ The only planning file. Anything lasting about shipped work lives in the permane
 
 ## 0. Try everything on real devices (the author does this)
 - **Phone**: camera scan of the pairing QR, back button, keyboard resizing, bottom bar vs system buttons (fixed natively, re-check), safe areas, Android 8–9 WebView, dark theme; the vault on the phone (secure screen, 30 s background lock, TOTP camera); two phones with one PC; the vault overwritten-version list; the clock moved back. Windows firewall prompt the first time the PC listens. (Wi-Fi sync with the PC works on the author's phone.)
+- **1.7.0**: reminders on the phone with toodly closed (also after a reboot); the phone finding a PC that changed address (and the Windows firewall with mDNS); the old/common password warnings and passphrases (steps in [MANUAL_TESTS](../MANUAL_TESTS.md)).
 - **1.6.0, PC and phone**: Notes, news from sync, *Delete notes* / *Delete vault*; on Windows, a reminder with toodly only in the tray (tried on Linux). Steps in [MANUAL_TESTS](../MANUAL_TESTS.md).
-- **Updating from the app on Windows**: from 1.6.1 to the next release (steps in [MANUAL_TESTS](../MANUAL_TESTS.md)).
-- **iOS** has never been built (needs a Mac; same code, expect small fixes — BUILDING.md).
+- **Updating from the app on Windows**: from 1.6.1 to 1.7.0 (steps in [MANUAL_TESTS](../MANUAL_TESTS.md)).
+- **iOS** has never been built (needs a Mac; same code, expect small fixes — BUILDING.md). Finding the PC by mDNS is off there until the app declares Bonjour.
 
 Bugs found here come before new features.
 
 ## 1. Phone features
-- **Native scheduled reminders on Android.** Today the reminder engine runs in the WebView and only while the app is open. Plan: schedule the next days' reminders with the notification plugin at start and after each sync, reschedule on change; Android 12+ exact-alarm permission.
 - **Gantt and Budget on the phone** (only these two views; decided). Keep a "mobile: shown / hidden" decision per view.
-- **mDNS discovery** (`_toodly._tcp`) so the phone finds the PC when its address changes (today: pair again or edit the address). Android needs a multicast lock; iOS the local-network permission.
 
 ## 2. Release
 - An APK job in `.github/workflows/release.yml` (needs the signing keystore as repository secrets).
@@ -22,11 +21,9 @@ Bugs found here come before new features.
 - Sign the builds in the workflow and publish `latest.json` ([UPDATES](../UPDATES.md)), so that CI releases can be installed from the app.
 
 ## 3. Vault (in order)
-1. **Password check, what is left**: flag passwords not changed for a long time (reused, weak and predictable ones shipped).
-2. **Common-password check** on the master password (embedded list of the most common ones; a warning like the length check) and **passphrase generator** (embedded IT and EN word lists).
-3. **iOS counterparts** of the secure screen and backup exclusion (with the first iOS build).
-4. **Biometric unlock on Android**: a hardware-backed Keystore key usable only after fingerprint/face wraps a **device-local** copy of the unlock secret; needs Kotlin and a small plugin so the secret never passes through the WebView. Rules for any quick unlock: device-local only, never synced or in a backup, tied to `meta_version` so it is invalidated when the password changes or the key rotates, can be switched off and wiped in Settings, the master password always remains possible. Do after the real-phone tests.
-5. **Key rotation** (new vault key, re-encrypt every row, `meta_version`++; other devices must unlock again), with the `kdf`-parameter upgrade path and a change of Argon2 parameters.
+1. **iOS counterparts** of the secure screen and backup exclusion (with the first iOS build).
+2. **Biometric unlock on Android**: a hardware-backed Keystore key usable only after fingerprint/face wraps a **device-local** copy of the unlock secret; needs Kotlin and a small plugin so the secret never passes through the WebView. Rules for any quick unlock: device-local only, never synced or in a backup, tied to `meta_version` so it is invalidated when the password changes or the key rotates, can be switched off and wiped in Settings, the master password always remains possible. Do after the real-phone tests.
+3. **Key rotation** (new vault key, re-encrypt every row, `meta_version`++; other devices must unlock again), with the `kdf`-parameter upgrade path and a change of Argon2 parameters.
 
 ## Later (noted, not now)
 - **Not for now, cost/benefit (2026-12-24):** bringing two choices made for Notes to the rest of the app. (1) The Tiptap editor for task descriptions: it would rewrite existing Markdown on edit (escaped `_`, HTML shown as text, images and footnotes lost with a basic setup) and need the toolbar, templates, shortcuts and checkboxes rebuilt. (2) Asking the user which version to keep on a sync conflict: tasks and vault stay as they are.

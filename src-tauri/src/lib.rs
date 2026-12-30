@@ -307,6 +307,7 @@ pub fn run() {
             vault::commands::vault_totp,
             vault::commands::vault_copy,
             vault::commands::vault_generate,
+            vault::commands::vault_passphrase,
             vault::commands::vault_parse_otpauth,
             vault::commands::vault_open_url,
             vault::commands::vault_export_csv,

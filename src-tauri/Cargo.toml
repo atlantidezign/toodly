@@ -1,6 +1,6 @@
 [package]
 name = "toodly"
-version = "1.6.1"
+version = "1.7.0"
 authors = ["Alessandro Di Michele <info@atlantide-design.it>"]
 description = "Toodly - gestione task personali"
 license = "MIT"
@@ -42,6 +42,7 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 rcgen = { version = "0.13", default-features = false, features = ["ring", "pem"] }
 qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 base64 = "0.22"
+mdns-sd = "0.23.1"
 
 # plugin che esistono solo su desktop (su Android non si compilano: vedi docs/plans/MOBILE_SYNC.md)
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]

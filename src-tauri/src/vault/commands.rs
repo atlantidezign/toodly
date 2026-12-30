@@ -6,7 +6,7 @@
 
 use super::crypto::KdfParams;
 use super::error::{Result as VResult, VaultError};
-use super::generator::{self, GenOptions};
+use super::generator::{self, GenOptions, PhraseOptions};
 use super::model::{Item, ItemHeader, Payload, Totp};
 use super::store::Store;
 use super::csvio;
@@ -296,8 +296,8 @@ pub fn vault_list(app: AppHandle, state: State<'_, VaultState>) -> std::result::
 }
 
 #[tauri::command(async)]
-pub fn vault_audit(app: AppHandle, state: State<'_, VaultState>) -> std::result::Result<Vec<super::audit::Finding>, String> {
-    with_vault(&app, &state, |v| v.audit())
+pub fn vault_audit(app: AppHandle, state: State<'_, VaultState>, old_before: Option<String>) -> std::result::Result<Vec<super::audit::Finding>, String> {
+    with_vault(&app, &state, |v| v.audit(old_before.as_deref()))
 }
 
 #[tauri::command(async)]
@@ -369,6 +369,11 @@ pub fn vault_copy(app: AppHandle, state: State<'_, VaultState>, id: String, fiel
 #[tauri::command(async)]
 pub fn vault_generate(options: Option<GenOptions>) -> std::result::Result<String, String> {
     generator::generate(&options.unwrap_or_default()).map_err(String::from)
+}
+
+#[tauri::command(async)]
+pub fn vault_passphrase(options: Option<PhraseOptions>) -> std::result::Result<String, String> {
+    generator::passphrase(&options.unwrap_or_default()).map_err(String::from)
 }
 
 #[tauri::command(async)]

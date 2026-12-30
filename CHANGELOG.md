@@ -7,6 +7,15 @@ The section of the version being released is used as the text of the GitHub rele
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-30
+
+### Added
+- **Reminders with toodly closed** (Android): they are scheduled in the system, for every data set, also the ones that arrived from the PC, and come back after a restart of the phone. Run `npm run android:setup` again before building the APK.
+- **The PC is found again** when its address changes: it announces itself on the local network (mDNS) while syncing is allowed, and the phone looks for it when the known addresses do not answer. No need to pair again. Both ends need 1.7.0.
+- **Old passwords**: *Password check* also flags passwords unchanged for a long time (2 years; choose 1, 3, 5 or *Never*).
+- **Common master passwords** (`Password123!`, `123456789012`, a word repeated…) now ask for a confirmation, like short ones.
+- **Passphrases**: the password generator can make a phrase of random words, Italian or English (4–10 words), and one can be suggested for the master password.
+
 ## [1.6.1] - 2026-12-30
 
 ### Added
@@ -186,7 +195,8 @@ The section of the version being released is used as the text of the GitHub rele
 ### Added
 - First public version: tasks, sub-tasks, dependencies, lists, groups, filters, List / Kanban / Calendar views, multi-window data sets, tray, Quick Add, backup and restore, Italian and English UI.
 
-[Unreleased]: https://github.com/atlantidezign/toodly/compare/v1.6.1...HEAD
+[Unreleased]: https://github.com/atlantidezign/toodly/compare/v1.7.0...HEAD
+[1.7.0]: https://github.com/atlantidezign/toodly/compare/v1.6.1...v1.7.0
 [1.6.1]: https://github.com/atlantidezign/toodly/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/atlantidezign/toodly/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/atlantidezign/toodly/compare/v1.4.0...v1.5.0

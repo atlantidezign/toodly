@@ -26,6 +26,8 @@ pub struct Finding {
     pub site: bool,
     /// Altre voci con una password diversa ma costruita allo stesso modo.
     pub similar: Vec<String>,
+    /// Non cambiata da prima della data richiesta.
+    pub old: bool,
     /// Serve all'interfaccia per ricordare una segnalazione ignorata finché la password non cambia.
     pub since: String,
 }
@@ -38,7 +40,7 @@ const GENERIC: &[&str] = &[
 ];
 
 /// Basi molto comuni: seguite o precedute da numeri e simboli restano facili da indovinare.
-const COMMON: &[&str] = &[
+pub(crate) const COMMON: &[&str] = &[
     "password", "passw0rd", "p@ssword", "p@ssw0rd", "qwerty", "qwertyuiop", "asdfgh", "admin", "administrator", "welcome",
     "benvenuto", "letmein", "iloveyou", "ciao", "ciaociao", "amore", "juventus", "andrea", "francesco", "changeme", "segreta",
     "abc", "abcd", "abcdef", "test", "prova",
@@ -177,7 +179,8 @@ fn same_pattern(a: &Shape, b: &Shape) -> bool {
 }
 
 /// Esamina le voci con una password e restituisce solo quelle con almeno una segnalazione.
-pub fn audit(subjects: &[Subject]) -> Vec<Finding> {
+/// `old_before` (`AAAA-MM-GG`): le password in uso da prima di quel giorno sono «vecchie»; `None` = non si controlla.
+pub fn audit(subjects: &[Subject], old_before: Option<&str>) -> Vec<Finding> {
     let list: Vec<&Subject> = subjects.iter().filter(|s| !s.password.is_empty()).collect();
     let shapes: Vec<Shape> = list
         .iter()
@@ -205,8 +208,10 @@ pub fn audit(subjects: &[Subject]) -> Vec<Finding> {
         .zip(similar)
         .filter_map(|((i, s), similar)| {
             let reused: Vec<String> = by_password[s.password].iter().filter(|&&j| j != i).map(|&j| list[j].id.to_string()).collect();
-            let f = Finding { id: s.id.to_string(), weak: is_weak(s.password), reused, site: shapes[i].rest.is_some(), similar, since: s.since.to_string() };
-            (f.weak || f.site || !f.reused.is_empty() || !f.similar.is_empty()).then_some(f)
+            // le date sono ISO: i primi dieci caratteri si confrontano come testo
+            let old = old_before.is_some_and(|limit| s.since.get(..10).is_some_and(|day| day < limit));
+            let f = Finding { id: s.id.to_string(), weak: is_weak(s.password), reused, site: shapes[i].rest.is_some(), similar, old, since: s.since.to_string() };
+            (f.old || f.weak || f.site || !f.reused.is_empty() || !f.similar.is_empty()).then_some(f)
         })
         .collect()
 }
@@ -217,7 +222,7 @@ mod tests {
 
     fn run(rows: &[(&str, &str, &str, &str)]) -> HashMap<String, Finding> {
         let subjects: Vec<Subject> = rows.iter().map(|(id, title, url, pw)| Subject { id, title, url, password: pw, since: "2026-01-01" }).collect();
-        audit(&subjects).into_iter().map(|f| (f.id.clone(), f)).collect()
+        audit(&subjects, None).into_iter().map(|f| (f.id.clone(), f)).collect()
     }
 
     #[test]
@@ -269,6 +274,19 @@ mod tests {
         let r = run(&[("a", "Uno", "", "Gatto#Rosso91"), ("b", "Due", "", "Verde#Rosso91"), ("c", "Tre", "", "Estate2025!x"), ("d", "Quattro", "", "Estate2026!x")]);
         assert_eq!(r["a"].similar, ["b"]);
         assert_eq!(r["c"].similar, ["d"]);
+    }
+
+    #[test]
+    fn passwords_unchanged_for_a_long_time() {
+        let strong = "vT9#qLm2!xZr8Wd";
+        let subjects = [
+            Subject { id: "vecchia", title: "Uno", url: "", password: strong, since: "2023-05-01T10:00:00.000Z" },
+            Subject { id: "recente", title: "Due", url: "", password: "Hs4&nBe7@kQy1Ju", since: "2026-05-01T10:00:00.000Z" },
+            Subject { id: "senza-data", title: "Tre", url: "", password: "Zq8mVx2LpR4t!e", since: "" },
+        ];
+        let found = audit(&subjects, Some("2024-01-01"));
+        assert_eq!(found.iter().map(|f| (f.id.as_str(), f.old)).collect::<Vec<_>>(), [("vecchia", true)]);
+        assert!(audit(&subjects, None).is_empty());
     }
 
     #[test]

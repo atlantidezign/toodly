@@ -41,11 +41,13 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Bundle
 import android.util.Base64
@@ -142,6 +144,16 @@ class ShareBridge(private val activity: MainActivity) {
 /** Da Android 17 per raggiungere il PC in rete locale serve un permesso dato dall'utente: senza, la connessione scade. */
 class LocalNetworkBridge(private val activity: MainActivity) {
   private val permission = "android.permission.ACCESS_LOCAL_NETWORK"
+  private var lock: WifiManager.MulticastLock? = null
+
+  /** Senza questo blocco Android scarta le risposte mDNS con cui si ritrova il PC: lo si tiene solo mentre serve. */
+  @JavascriptInterface
+  @Synchronized
+  fun multicast(on: Boolean) {
+    val held = lock ?: (activity.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager)
+      ?.createMulticastLock("toodly")?.apply { setReferenceCounted(true) }?.also { lock = it } ?: return
+    if (on) held.acquire() else if (held.isHeld) held.release()
+  }
 
   @JavascriptInterface
   fun granted(): Boolean =
@@ -251,7 +263,22 @@ if (!man.includes('android.intent.action.SEND')) {
 	);
 	writeFileSync(manPath, man);
 }
-console.log('manifest aggiornato (allowBackup=false, rete locale, condivisione)');
+// mDNS: serve per ritrovare il PC quando cambia indirizzo
+man = readFileSync(manPath, 'utf8');
+if (!man.includes('CHANGE_WIFI_MULTICAST_STATE')) {
+	man = man.replace('<application', '<uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />\n\n    <application');
+	writeFileSync(manPath, man);
+}
+// promemoria programmati all'ora esatta (Android 12+): senza, il sistema li rimanda anche di molti minuti
+man = readFileSync(manPath, 'utf8');
+if (!man.includes('USE_EXACT_ALARM')) {
+	man = man.replace(
+		'<application',
+		'<uses-permission android:name="android.permission.USE_EXACT_ALARM" />\n    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />\n\n    <application'
+	);
+	writeFileSync(manPath, man);
+}
+console.log('manifest aggiornato (allowBackup=false, rete locale, condivisione, promemoria)');
 
 // 4. R8 (build di release): regole in più; Gradle include tutti i file *.pro della cartella `app`
 writeFileSync(

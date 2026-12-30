@@ -231,7 +231,7 @@
 					<div class="flex items-center gap-3">
 						<div class="flex-1">
 							<div class="font-medium">{tt('Notifiche dei promemoria')}</div>
-							<div class="text-[12px] text-muted">{tt('Una notifica di sistema all\'ora del promemoria dei task (finché toodly è in esecuzione, anche nel tray).')}</div>
+							<div class="text-[12px] text-muted">{isMobile ? tt('Una notifica di sistema all\'ora del promemoria dei task, anche con toodly chiusa.') : tt('Una notifica di sistema all\'ora del promemoria dei task (finché toodly è in esecuzione, anche nel tray).')}</div>
 						</div>
 						<Switch.Root
 					checked={uiprefs.remindersEnabled}

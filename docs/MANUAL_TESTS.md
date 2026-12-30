@@ -36,6 +36,8 @@ Known limitations are in [DEVELOPER.md §12](DEVELOPER.md), open work in [plans/
 
 ## Reminders and smart views
 - [ ] Reminders and system notifications (also from the tray, also with several windows: no duplicates).
+- [ ] Android reminders: set one a few minutes ahead, swipe toodly away → it arrives on time, a tap opens the app. Same with a reminder made on the PC, after a sync, in a data set that is not the open one.
+- [ ] Android reminders: complete or move the task before the time → nothing rings. Restart the phone before the time → it still rings. Open the app after one has rung → no duplicate.
 - [ ] *Today* / *Next 7 days* in sections; statistics; first-start tour (only with an empty data set).
 
 ## Appearance
@@ -77,6 +79,9 @@ Backend:
 - [x] An old `vault-dev.db` (from before this change) is picked up as the vault with its short password.
 
 List and password check:
+- [ ] A master password like `Password123!` shows the common-password warning (create and change). *Suggest a passphrase* fills the field in clear; it must be typed again.
+- [ ] Generator: *Passphrase* in Italian and English, number of words, separator, capitals, number.
+- [ ] *Password check* flags an entry unchanged for years (import a CSV with an old `Created` date); changing the period or choosing *Never* updates the list and survives a restart.
 - [ ] Sort by each column heading (both directions); close some groups and *Favourites*, leave the vault, restart toodly: same state.
 - [ ] Row buttons copy user name / password and open the URL without opening the panel.
 - [x] Two entries with the same password (red), a short one (orange), `site123abc` on two different sites (blue); *Ignore* hides the icons, changing that password brings them back.
@@ -121,6 +126,7 @@ Security, import, export, backup:
 - [ ] Device names: the PC is called *PC* + computer name, the phone *Phone/Telefono* + model; a name you typed stays after an update. Rename one side, sync: the other shows the new name.
 - [ ] Status: with the PC pairing QR open, scan it → the QR closes with a confirmation and the phone is listed with a green dot and last contact. On the phone, Settings → Sync shows a green dot; close toodly on the PC and reopen the settings → red dot.
 - [ ] Indicator: with a phone paired, the PC sidebar shows it with the last contact (green dot right after a sync, grey after five minutes); a click opens Settings at *Sync*; no line without paired phones. On the phone the arrows icon gets a green dot after a sync, red with toodly closed on the PC.
+- [ ] PC moved: pair, then give the PC another address (restart the router lease, or switch both to another Wi-Fi) → the phone syncs without pairing again. On Windows check that the firewall lets the announcement through.
 - [ ] Automatic sync: set *Every minute*, change a task on the PC and leave the phone open and untouched → it arrives within about a minute and the time of the last sync in the side menu advances. *Off* → nothing arrives until you sync by hand. The choice survives a restart.
 - [ ] Vault: close two groups and *Favourites*, change the sort column, then quit toodly from the tray at once and reopen → all as you left it (also on the phone after closing the app; the same for the automatic sync interval).
 - [ ] Phone side menu: *Data set* shows the open set and switches it; *Sync now* works from there.

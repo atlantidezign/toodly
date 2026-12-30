@@ -75,6 +75,8 @@ export interface VaultAuditFinding {
 	reused: string[];
 	site: boolean;
 	similar: string[];
+	/** non cambiata da prima della data chiesta al controllo */
+	old: boolean;
 	since: string;
 }
 
@@ -86,6 +88,14 @@ export interface ImportReport {
 	empty: number;
 	groups_created: number;
 	totp_ignored: number;
+}
+
+export interface PhraseOptions {
+	words: number;
+	lang: 'it' | 'en';
+	separator: string;
+	capitalize: boolean;
+	number: boolean;
 }
 
 export const vaultApi = {
@@ -102,12 +112,14 @@ export const vaultApi = {
 	setRecovery: () => invoke<string>('vault_set_recovery'),
 	list: () => invoke<VaultHeader[]>('vault_list'),
 	get: (id: string) => invoke<VaultItem>('vault_get', { id }),
-	audit: () => invoke<VaultAuditFinding[]>('vault_audit'),
+	/** `oldBefore` (AAAA-MM-GG): segnala le password in uso da prima; null = non si controlla */
+	audit: (oldBefore: string | null) => invoke<VaultAuditFinding[]>('vault_audit', { oldBefore }),
 	save: (id: string | null, payload: VaultPayload) => invoke<VaultItem>('vault_save', { id, payload }),
 	remove: (id: string) => invoke<void>('vault_delete', { id }),
 	totp: (id: string) => invoke<{ code: string; seconds_left: number }>('vault_totp', { id }),
 	copy: (id: string, field: CopyField) => invoke<void>('vault_copy', { id, field }),
 	generate: (options?: Partial<GenOptions>) => invoke<string>('vault_generate', { options: options ?? null }),
+	passphrase: (options?: Partial<PhraseOptions>) => invoke<string>('vault_passphrase', { options: options ?? null }),
 	parseOtpauth: (uri: string) => invoke<VaultTotp>('vault_parse_otpauth', { uri }),
 	openUrl: (id: string) => invoke<void>('vault_open_url', { id }),
 	exportCsv: (path: string, password: string) => invoke<number>('vault_export_csv', { path, password }),
@@ -136,6 +148,7 @@ export function vaultErrorKey(e: unknown): { key: string; n?: number; msg?: stri
 	if (s === 'NOT_FOUND') return { key: 'Elemento non trovato' };
 	if (s === 'ALREADY_EXISTS') return { key: 'Esiste già un vault' };
 	if (s.startsWith('WEAK_PASSWORD:')) return { key: 'La password master deve avere almeno {n} caratteri', n: Number(s.slice(14)) || 12 };
+	if (s === 'COMMON_PASSWORD') return { key: 'Questa password è tra le più comuni' };
 	if (s.startsWith('INVALID:')) return { key: 'Dati non validi', msg: s.slice(8) };
 	return { key: 'Operazione non riuscita', msg: s };
 }

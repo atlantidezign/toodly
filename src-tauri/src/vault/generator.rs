@@ -77,6 +77,52 @@ pub fn generate(o: &GenOptions) -> Result<String> {
     Ok(out.into_iter().collect())
 }
 
+// ---------- frasi ----------
+
+const WORDS_EN: &str = include_str!("words/en.txt");
+const WORDS_IT: &str = include_str!("words/it.txt");
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct PhraseOptions {
+    pub words: usize,
+    /// `it` o `en`
+    pub lang: String,
+    pub separator: String,
+    pub capitalize: bool,
+    /// aggiunge due cifre in coda a una parola a caso (per i siti che pretendono un numero)
+    pub number: bool,
+}
+
+impl Default for PhraseOptions {
+    fn default() -> Self {
+        PhraseOptions { words: 6, lang: "it".into(), separator: "-".into(), capitalize: false, number: false }
+    }
+}
+
+/// Frase di parole estratte a caso (con reimmissione) da un elenco di 2048: 11 bit per parola.
+pub fn passphrase(o: &PhraseOptions) -> Result<String> {
+    if !(4..=10).contains(&o.words) || o.separator.chars().count() > 3 {
+        return Err(VaultError::Invalid("generator: phrase options out of range".into()));
+    }
+    let list: Vec<&str> = if o.lang == "en" { WORDS_EN } else { WORDS_IT }.lines().collect();
+    let mut words: Vec<String> = (0..o.words)
+        .map(|_| {
+            let w = list[rand_below(list.len())];
+            let mut c = w.chars();
+            match c.next() {
+                Some(first) if o.capitalize => first.to_uppercase().chain(c).collect(),
+                _ => w.to_string(),
+            }
+        })
+        .collect();
+    if o.number {
+        let at = rand_below(words.len());
+        words[at].push_str(&format!("{:02}", rand_below(100)));
+    }
+    Ok(words.join(&o.separator))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -107,6 +153,23 @@ mod tests {
         assert!(generate(&GenOptions { lower: false, upper: false, digits: false, symbols: false, ..Default::default() }).is_err());
         assert!(generate(&GenOptions { length: 2, ..Default::default() }).is_err());
         assert!(generate(&GenOptions { length: 1000, ..Default::default() }).is_err());
+    }
+
+    #[test]
+    fn phrases_come_from_the_lists() {
+        for (lang, list) in [("it", WORDS_IT), ("en", WORDS_EN)] {
+            let words: Vec<&str> = list.lines().collect();
+            assert_eq!(words.len(), 2048);
+            let p = passphrase(&PhraseOptions { lang: lang.into(), ..Default::default() }).unwrap();
+            assert_eq!(p.split('-').count(), 6);
+            assert!(p.split('-').all(|w| words.contains(&w)), "{p}");
+        }
+        let o = PhraseOptions { words: 4, separator: " ".into(), capitalize: true, number: true, ..Default::default() };
+        let p = passphrase(&o).unwrap();
+        assert_eq!(p.split(' ').count(), 4);
+        assert!(p.split(' ').all(|w| w.starts_with(|c: char| c.is_uppercase())), "{p}");
+        assert_eq!(p.chars().filter(char::is_ascii_digit).count(), 2);
+        assert!(passphrase(&PhraseOptions { words: 2, ..Default::default() }).is_err());
     }
 
     #[test]

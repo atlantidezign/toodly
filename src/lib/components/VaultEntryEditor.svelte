@@ -4,9 +4,9 @@
 	import { isMobile } from '../platform';
 	import Modal from './Modal.svelte';
 	import Select from './Select.svelte';
-	import { t } from '../i18n.svelte';
+	import { t, i18n } from '../i18n.svelte';
 	import { showToast } from '../nav.svelte';
-	import { vaultApi, strength, type VaultHeader, type EntryPayload, type VaultTotp, type GenOptions } from '../vault';
+	import { vaultApi, strength, type VaultHeader, type EntryPayload, type VaultTotp, type GenOptions, type PhraseOptions } from '../vault';
 	import { vaultErrorText } from '../vault.svelte';
 	import { VAULT_ICONS, VAULT_COLORS } from '../vaulticons';
 
@@ -42,6 +42,15 @@
 	// generatore
 	let genOpen = $state(false);
 	let gen = $state<GenOptions>({ length: 20, lower: true, upper: true, digits: true, symbols: true, exclude_ambiguous: false });
+	/** caratteri a caso oppure una frase di parole */
+	let genWords = $state(false);
+	let phrase = $state<PhraseOptions>({ words: 6, lang: i18n.lang, separator: '-', capitalize: false, number: false });
+	const separators = $derived([
+		{ value: '-', label: t('Trattino') },
+		{ value: ' ', label: t('Spazio') },
+		{ value: '.', label: t('Punto') },
+		{ value: '_', label: t('Trattino basso') }
+	]);
 
 	let started = false;
 	$effect(() => {
@@ -88,7 +97,7 @@
 
 	async function regenerate() {
 		try {
-			password = await vaultApi.generate(gen);
+			password = genWords ? await vaultApi.passphrase(phrase) : await vaultApi.generate(gen);
 			showPw = true;
 		} catch (e) {
 			error = vaultErrorText(e);
@@ -213,6 +222,24 @@
 				{/if}
 				{#if genOpen}
 					<div class="mt-2 space-y-2 rounded-lg border border-border bg-hover/40 p-3">
+						<div class="flex gap-1.5">
+							{#each [false, true] as words}
+								<button type="button" class="btn {genWords === words ? 'bg-active' : ''}" aria-pressed={genWords === words} onclick={() => { genWords = words; regenerate(); }}>{words ? t('Frase di parole') : t('Caratteri')}</button>
+							{/each}
+						</div>
+						{#if genWords}
+							<div class="flex items-center gap-3">
+								<span class="w-20 text-[12.5px]">{t('Parole')}: {phrase.words}</span>
+								<input type="range" min="4" max="10" class="flex-1 accent-[var(--accent)]" bind:value={phrase.words} onchange={regenerate} />
+								<button type="button" class="icon-btn" title={t('Rigenera')} aria-label={t('Rigenera')} onclick={regenerate}><RefreshCw size={14} /></button>
+							</div>
+							<div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-[12.5px]">
+								<div class="w-32"><Select value={phrase.lang} options={[{ value: 'it', label: 'Italiano' }, { value: 'en', label: 'English' }]} onchange={(v) => { phrase.lang = v === 'en' ? 'en' : 'it'; regenerate(); }} /></div>
+								<div class="w-36"><Select value={phrase.separator} options={separators} onchange={(v) => { phrase.separator = v; regenerate(); }} /></div>
+								<label class="flex items-center gap-1.5"><input type="checkbox" class="accent-[var(--accent)]" bind:checked={phrase.capitalize} onchange={regenerate} />{t('Iniziali maiuscole')}</label>
+								<label class="flex items-center gap-1.5"><input type="checkbox" class="accent-[var(--accent)]" bind:checked={phrase.number} onchange={regenerate} />{t('Aggiungi un numero')}</label>
+							</div>
+						{:else}
 						<div class="flex items-center gap-3">
 							<span class="w-20 text-[12.5px]">{t('Lunghezza')}: {gen.length}</span>
 							<input type="range" min="8" max="64" class="flex-1 accent-[var(--accent)]" bind:value={gen.length} onchange={regenerate} />
@@ -225,6 +252,7 @@
 							<label class="flex items-center gap-1.5"><input type="checkbox" class="accent-[var(--accent)]" bind:checked={gen.symbols} onchange={regenerate} />!@#…</label>
 							<label class="flex items-center gap-1.5"><input type="checkbox" class="accent-[var(--accent)]" bind:checked={gen.exclude_ambiguous} onchange={regenerate} />{t('Evita caratteri ambigui (0 O l 1)')}</label>
 						</div>
+						{/if}
 					</div>
 				{/if}
 			</div>

@@ -256,7 +256,7 @@ const readAutostart = () => isAutostart().catch(() => undefined);
 async function restoreFileCopies(prefs: Record<string, string>) {
 	const every = prefs['toodly.syncEvery'];
 	if (every !== undefined) saveFilePref('sync-every', every);
-	const view = ['toodly.vaultClosed', 'toodly.vaultSort', 'toodly.vaultIgnored'];
+	const view = ['toodly.vaultClosed', 'toodly.vaultSort', 'toodly.vaultIgnored', 'toodly.vaultOldAfter'];
 	if (view.some((k) => prefs[k] !== undefined)) {
 		const read = (k: string) => {
 			try {
@@ -265,8 +265,8 @@ async function restoreFileCopies(prefs: Record<string, string>) {
 				return null;
 			}
 		};
-		const [closed, sort, ignored] = view.map(read);
-		saveFilePref('vault-view', JSON.stringify(viewState(closed, sort, ignored)));
+		const [closed, sort, ignored, oldAfter] = view.map(read);
+		saveFilePref('vault-view', JSON.stringify(viewState(closed, sort, ignored, oldAfter)));
 	}
 	const visible = prefs['toodly.showVault'];
 	if (visible !== undefined) await invoke('set_vault_visible', { visible: visible === '1' }).catch((e) => console.error(e));

@@ -241,7 +241,7 @@ impl Vault {
     }
 
     /// Segnalazioni sulle password (deboli, riusate, prevedibili): nessun segreto esce da qui.
-    pub fn audit(&self) -> Result<Vec<audit::Finding>> {
+    pub fn audit(&self, old_before: Option<&str>) -> Result<Vec<audit::Finding>> {
         let u = self.unlocked.as_ref().ok_or(VaultError::Locked)?;
         let items = load_all(&self.store, u)?;
         let subjects: Vec<audit::Subject> = items
@@ -257,7 +257,7 @@ impl Vault {
                 Payload::Group(_) => None,
             })
             .collect();
-        Ok(audit::audit(&subjects))
+        Ok(audit::audit(&subjects, old_before))
     }
 
     /// Voce completa (con segreti), a richiesta.

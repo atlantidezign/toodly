@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
+use super::discovery;
 use super::engine::{self, Change};
 use super::memos as msync;
 use super::net::{self, Identity, Server};
@@ -161,6 +162,10 @@ pub struct Config {
     pub vault_sync: bool,
 }
 
+type Finder = Arc<dyn Fn(&str) -> Option<discovery::Found> + Send + Sync>;
+/// Quanti indirizzi si ricordano per un dispositivo.
+const HOSTS_MAX: usize = 4;
+
 struct Pairing {
     code: String,
     expires_ms: i64,
@@ -173,6 +178,10 @@ pub struct Service {
     stores: Arc<dyn Stores>,
     pairing: Mutex<Option<Pairing>>,
     server: Mutex<Option<Server>>,
+    /// Annuncio sulla rete (mDNS), finché il server è acceso.
+    advertiser: Mutex<Option<discovery::Advertiser>>,
+    /// Come si ritrova un dispositivo che ha cambiato indirizzo (nei test: finto).
+    finder: Mutex<Finder>,
     /// Un solo giro di sincronizzazione alla volta (client).
     running: Mutex<()>,
     /// Solo per i test: sposta l'orologio di questo dispositivo.
@@ -282,7 +291,7 @@ impl Service {
             cfg.key_b64 = URL_SAFE_NO_PAD.encode(&id.key_der);
             dirty = true;
         }
-        let svc = Arc::new(Service { cfg: Mutex::new(cfg), path, stores, pairing: Mutex::new(None), server: Mutex::new(None), running: Mutex::new(()), clock_offset: Default::default() });
+        let svc = Arc::new(Service { cfg: Mutex::new(cfg), path, stores, pairing: Mutex::new(None), server: Mutex::new(None), advertiser: Mutex::new(None), finder: Mutex::new(Arc::new(|id| discovery::find(id, discovery::SEARCH_TIMEOUT))), running: Mutex::new(()), clock_offset: Default::default() });
         if dirty {
             svc.save()?;
         }
@@ -343,6 +352,16 @@ impl Service {
         let p = srv.port;
         *g = Some(srv);
         drop(g);
+        // i test avviano molti server: non devono annunciarsi sulla rete vera
+        #[cfg(not(test))]
+        {
+            let id = self.cfg.lock().unwrap().device_id.clone();
+            match discovery::Advertiser::start(&id, p) {
+                Ok(a) => *self.advertiser.lock().unwrap() = Some(a),
+                // senza annuncio resta tutto come prima: indirizzo nel codice di abbinamento o scritto a mano
+                Err(e) => eprintln!("sync: annuncio in rete non avviato: {e}"),
+            }
+        }
         // se la porta preferita era occupata si ricorda quella effettiva: gli abbinamenti la richiedono stabile
         let changed = {
             let mut c = self.cfg.lock().unwrap();
@@ -357,6 +376,7 @@ impl Service {
     }
 
     pub fn stop_server(&self) {
+        self.advertiser.lock().unwrap().take();
         if let Some(s) = self.server.lock().unwrap().take() {
             s.stop();
         }
@@ -675,10 +695,45 @@ impl Service {
         }
     }
 
+    /// Agli indirizzi noti non risponde nessuno: si cerca il dispositivo in rete. Se si trova e risponde con il
+    /// certificato dell'abbinamento, indirizzo e porta nuovi vengono ricordati.
+    fn relocate(&self, r: &Remote) -> Option<Remote> {
+        let finder = self.finder.lock().unwrap().clone();
+        let (mut hosts, port) = finder(&r.id)?;
+        if port == r.port && hosts.iter().all(|h| r.hosts.contains(h)) {
+            return None; // già provati
+        }
+        call_any(&hosts, port, &r.fingerprint, &json!({ "op": "hello" })).ok()?;
+        for h in &r.hosts {
+            if !hosts.contains(h) {
+                hosts.push(h.clone());
+            }
+        }
+        hosts.truncate(HOSTS_MAX);
+        let updated = {
+            let mut c = self.cfg.lock().unwrap();
+            let x = c.remotes.iter_mut().find(|x| x.id == r.id)?;
+            x.hosts = hosts;
+            x.port = port;
+            x.clone()
+        };
+        if let Err(e) = self.save() {
+            eprintln!("sync: nuovo indirizzo non salvato: {e}");
+        }
+        Some(updated)
+    }
+
     /// Il PC risponde e ci riconosce ancora? (nessun dato viene scambiato)
     pub fn ping(&self, remote_id: &str) -> Result<(), String> {
-        let r = self.remote(remote_id)?;
-        match self.authed(&r, json!({ "op": "ping" })) {
+        let mut r = self.remote(remote_id)?;
+        let mut answer = self.authed(&r, json!({ "op": "ping" }));
+        if answer.as_ref().is_err_and(|e| e.starts_with(UNREACHABLE)) {
+            if let Some(found) = self.relocate(&r) {
+                r = found;
+                answer = self.authed(&r, json!({ "op": "ping" }));
+            }
+        }
+        match answer {
             Ok(v) => {
                 self.rename_remote(&r.id, v["name"].as_str())?;
                 Ok(())
@@ -702,11 +757,20 @@ impl Service {
     /// Sincronizza tutti i set di dati con un server già abbinato.
     pub fn sync_now(&self, remote_id: &str) -> Result<SyncSummary, String> {
         let _one = self.running.try_lock().map_err(|_| "sincronizzazione già in corso".to_string())?;
-        let r = self.remote(remote_id)?;
+        let mut r = self.remote(remote_id)?;
         // scarto tra gli orologi (a metà del giro di andata e ritorno)
-        let t0 = self.effective_now();
-        let hello = call_any(&r.hosts, r.port, &r.fingerprint, &json!({ "op": "hello" }))?;
-        let t1 = self.effective_now();
+        let ask = |r: &Remote| {
+            let t0 = self.effective_now();
+            let hello = call_any(&r.hosts, r.port, &r.fingerprint, &json!({ "op": "hello" }));
+            hello.map(|h| (t0, h, self.effective_now()))
+        };
+        let (t0, hello, t1) = match ask(&r) {
+            Ok(x) => x,
+            Err(e) => {
+                r = self.relocate(&r).ok_or(e)?;
+                ask(&r)?
+            }
+        };
         if hello["v"].as_u64().unwrap_or(0) as u32 != PROTOCOL {
             return Err("versione del protocollo diversa: aggiornare l'app su uno dei due dispositivi".into());
         }
@@ -967,6 +1031,8 @@ fn first_exchange(req: &Value) -> bool {
     req["first"].as_bool().unwrap_or_else(|| req["since"].as_str().unwrap_or("").is_empty())
 }
 
+const UNREACHABLE: &str = "PC non raggiungibile";
+
 /// Prova gli indirizzi uno dopo l'altro: il primo che risponde vince.
 fn call_any(hosts: &[String], port: u16, fp: &str, req: &Value) -> Result<Value, String> {
     let mut errors: Vec<String> = Vec::new();
@@ -976,7 +1042,7 @@ fn call_any(hosts: &[String], port: u16, fp: &str, req: &Value) -> Result<Value,
             Err(e) => errors.push(format!("{h}:{port}: {e}")),
         }
     }
-    Err(format!("PC non raggiungibile ({})", if errors.is_empty() { "nessun indirizzo".to_string() } else { errors.join("; ") }))
+    Err(format!("{UNREACHABLE} ({})", if errors.is_empty() { "nessun indirizzo".to_string() } else { errors.join("; ") }))
 }
 
 #[cfg(test)]
@@ -1058,6 +1124,55 @@ mod tests {
         let info = spc.pairing_start(Some("127.0.0.1".into())).unwrap();
         let id = sph.pair(&info.payload).unwrap();
         (pc, spc, ph, sph, id)
+    }
+
+    /// Il PC riparte su un'altra porta, come quando cambia indirizzo: quelli che il telefono ricorda non rispondono.
+    fn move_pc(spc: &Arc<Service>) -> u16 {
+        spc.stop_server();
+        std::thread::sleep(Duration::from_millis(400));
+        let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        spc.cfg.lock().unwrap().port = free;
+        spc.start_server().unwrap()
+    }
+
+    #[test]
+    fn a_pc_that_moved_is_found_again_and_remembered() {
+        let (pc, spc, _ph, sph, id) = pair_up();
+        pc.with_schema("main");
+        pc.open("main").unwrap().execute("INSERT INTO tasks(id,title) VALUES('a','uno')", []).unwrap();
+        sph.sync_now(&id).unwrap();
+        let port = move_pc(&spc);
+        // senza annuncio in rete: errore come prima
+        *sph.finder.lock().unwrap() = Arc::new(|_| None);
+        assert!(sph.sync_now(&id).unwrap_err().starts_with(UNREACHABLE));
+        let wanted = id.clone();
+        *sph.finder.lock().unwrap() = Arc::new(move |who| (who == wanted).then(|| (vec!["127.0.0.1".to_string()], port)));
+        sph.sync_now(&id).unwrap();
+        let r = sph.remote(&id).unwrap();
+        assert_eq!(r.port, port);
+        assert_eq!(r.hosts[0], "127.0.0.1");
+        // anche il solo controllo del collegamento lo ritrova
+        let port2 = move_pc(&spc);
+        *sph.finder.lock().unwrap() = Arc::new(move |_| Some((vec!["127.0.0.1".to_string()], port2)));
+        sph.ping(&id).unwrap();
+        assert_eq!(sph.remote(&id).unwrap().port, port2);
+    }
+
+    #[test]
+    fn an_impostor_on_the_network_is_not_remembered() {
+        let (_pc, spc, _ph, sph, id) = pair_up();
+        let before = sph.remote(&id).unwrap();
+        // un altro PC, con un altro certificato, si annuncia con lo stesso identificativo
+        let other = Dir::new("other");
+        let fake = Service::load(other.dir.join("sync.json"), other.clone(), "Finto").unwrap();
+        fake.cfg.lock().unwrap().port = 0;
+        let port = fake.start_server().unwrap();
+        spc.stop_server();
+        std::thread::sleep(Duration::from_millis(400));
+        *sph.finder.lock().unwrap() = Arc::new(move |_| Some((vec!["127.0.0.1".to_string()], port)));
+        assert!(sph.ping(&id).is_err());
+        let after = sph.remote(&id).unwrap();
+        assert_eq!((after.port, after.hosts), (before.port, before.hosts));
     }
 
     #[test]

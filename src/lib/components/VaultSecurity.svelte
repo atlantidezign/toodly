@@ -1,9 +1,9 @@
 <script lang="ts">
-	import { Check } from '@lucide/svelte';
+	import { Check, Dices } from '@lucide/svelte';
 	import Modal from './Modal.svelte';
-	import { t } from '../i18n.svelte';
+	import { t, i18n } from '../i18n.svelte';
 	import { showToast, askConfirm } from '../nav.svelte';
-	import { vaultApi, strength, type VaultOverwritten } from '../vault';
+	import { vaultApi, strength, vaultErrorKey, type VaultOverwritten } from '../vault';
 	import { vault, vaultErrorText } from '../vault.svelte';
 
 	import { reloadHeaders } from '../vault.svelte';
@@ -16,6 +16,17 @@
 	let oldPw = $state('');
 	let newPw = $state('');
 	let newPw2 = $state('');
+	/** la frase proposta si legge in chiaro: va annotata e ripetuta */
+	let showPhrase = $state(false);
+	async function suggestPhrase() {
+		try {
+			newPw = await vaultApi.passphrase({ lang: i18n.lang });
+			newPw2 = '';
+			showPhrase = true;
+		} catch (e) {
+			error = vaultErrorText(e);
+		}
+	}
 	let error = $state('');
 	let busy = $state(false);
 	let recovery = $state<string | null>(null);
@@ -45,9 +56,18 @@
 		try {
 			await vaultApi.changePassword(oldPw, newPw, allowWeak);
 			oldPw = newPw = newPw2 = '';
+			showPhrase = false;
 			showToast(t('Password master cambiata'));
 		} catch (e) {
-			error = vaultErrorText(e);
+			if (vaultErrorKey(e).key === 'Questa password è tra le più comuni') {
+				askConfirm({
+					title: t('Password non sicura'),
+					message: t('Questa password è tra le più usate, o è fatta allo stesso modo: è tra le prime che si provano. Vuoi usarla comunque?'),
+					label: t('Usa comunque'),
+					danger: true,
+					run: () => doChange(true)
+				});
+			} else error = vaultErrorText(e);
 		} finally {
 			busy = false;
 		}
@@ -96,9 +116,11 @@
 			<h4 class="text-[11.5px] font-semibold tracking-wider text-accent uppercase">{t('Cambia la password master')}</h4>
 			<input type="password" class="field" autocomplete="off" placeholder={t('Password attuale')} aria-label={t('Password attuale')} bind:value={oldPw} />
 			<div>
-				<input type="password" class="field" autocomplete="off" placeholder={t('Nuova password')} aria-label={t('Nuova password')} bind:value={newPw} />
+				<input type={showPhrase ? 'text' : 'password'} class="field" autocomplete="off" spellcheck="false" placeholder={t('Nuova password')} aria-label={t('Nuova password')} bind:value={newPw} />
 				<div class="mt-1.5 flex gap-1">{#each [1, 2, 3, 4] as i}<span class="h-1 flex-1 rounded-full {st >= i ? colors[st] : 'bg-hover'}"></span>{/each}</div>
 				<p class="mt-1 text-[11.5px] {newPw && newPw.length < minLen ? 'text-p3' : 'text-muted'}">{t('Consigliati almeno {n} caratteri: meglio una frase lunga.', { n: minLen })}</p>
+				<button type="button" class="mt-1 flex items-center gap-1.5 text-[12px] text-muted hover:text-fg" onclick={suggestPhrase}><Dices size={13} />{t('Proponi una frase')}</button>
+				{#if showPhrase}<p class="mt-1 text-[11.5px] text-muted">{t('Annota la frase in un posto sicuro, poi riscrivila qui sotto.')}</p>{/if}
 			</div>
 			<input type="password" class="field" autocomplete="off" placeholder={t('Ripeti la nuova password')} aria-label={t('Ripeti la nuova password')} bind:value={newPw2} />
 			{#if newPw2 && newPw !== newPw2}<p class="text-[12px] text-p3">{t('Le password non coincidono')}</p>{/if}

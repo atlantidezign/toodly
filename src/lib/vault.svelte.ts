@@ -1,6 +1,8 @@
 /** Stato del vault lato interfaccia: stato di blocco ed elenco (solo intestazioni, mai segreti). */
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { vaultApi, vaultErrorKey, type VaultAuditFinding, type VaultHeader, type VaultStatus } from './vault';
+import { oldBefore } from './vaultview';
+import { vaultPrefs } from './vaultprefs.svelte';
 import { uiprefs } from './uiprefs.svelte';
 import { showToast } from './nav.svelte';
 import { t } from './i18n.svelte';
@@ -55,10 +57,10 @@ export async function reloadHeaders() {
 
 /** Controllo delle password: arriva dopo l'elenco, e se fallisce l'elenco resta usabile. */
 let auditRun = 0;
-async function reloadAudit() {
+export async function reloadAudit() {
 	const run = ++auditRun;
 	try {
-		const found = await vaultApi.audit();
+		const found = await vaultApi.audit(oldBefore(vaultPrefs.oldAfter, new Date()));
 		if (run === auditRun && vault.headers.length) vault.audit = found;
 	} catch (e) {
 		if (run === auditRun) vault.audit = [];

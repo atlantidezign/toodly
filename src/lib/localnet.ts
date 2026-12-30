@@ -6,6 +6,17 @@ interface LocalNetBridge {
 	granted(): boolean;
 	answered(): boolean;
 	request(): void;
+	/** assente negli APK preparati prima della ricerca del PC in rete */
+	multicast?(on: boolean): void;
+}
+
+/** Android: lascia arrivare le risposte mDNS mentre si cerca il PC. Ogni `true` va chiuso con un `false`. */
+export function holdMulticast(on: boolean): void {
+	try {
+		(globalThis as { ToodlyLocalNet?: LocalNetBridge }).ToodlyLocalNet?.multicast?.(on);
+	} catch {
+		/* non disponibile: restano gli indirizzi già noti */
+	}
 }
 
 let asked = false;
